@@ -1,69 +1,138 @@
+import type { Metadata } from "next";
 import Image from "next/image";
+import { MotionCheck } from "@/components/dev/MotionCheck";
+import { publicEnv } from "@/lib/env/public-env";
 
-export default function Home() {
+/*
+ * TEMPORARY Phase 1 page: a preview of the design foundations (tokens, fonts, motion).
+ * Replaced by the real home page in Phase 4.
+ */
+
+export const metadata: Metadata = {
+  title: "Design foundations (preview)",
+  robots: { index: false, follow: false },
+};
+
+const SWATCH_GROUPS = [
+  { name: "Navy", tokens: ["navy-950", "navy-900", "navy-800", "navy-700", "navy-500", "navy-200", "navy-50"] },
+  { name: "Magic and accent", tokens: ["gold", "gold-soft", "red"] },
+  { name: "Daylight and text", tokens: ["ivory", "white", "ink"] },
+] as const;
+
+const JOURNEY_STOPS = ["ivory", "sky", "dusk", "navy-800", "navy-950"] as const;
+
+const TYPE_SCALE = [
+  { token: "display", className: "font-display text-display font-extrabold text-navy-800", sample: "Magic" },
+  { token: "h1", className: "font-display text-h1 font-bold text-navy-800", sample: "From the ground to the stars" },
+  { token: "h2", className: "font-display text-h2 font-bold text-navy-800", sample: "Your child's journey" },
+  { token: "h3", className: "font-display text-h3 font-semibold text-navy-800", sample: "Eight levels, one path" },
+  { token: "body-lg", className: "text-body-lg", sample: "Short sentences. Warm, confident, simple English." },
+  { token: "body", className: "text-body", sample: "Body text is 17px and never smaller than 16px on phones." },
+  { token: "small", className: "text-small", sample: "Small print for captions and labels." },
+] as const;
+
+const swatchStyle = (token: string) => ({ backgroundColor: `var(--color-${token})` });
+
+export default function FoundationsPreview() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main>
+      <section className="page-container py-24 md:py-32">
+        <Image src="/brand/logo.png" alt="Magical Minds Abacus Academy" width={96} height={96} priority />
+        <p className="mt-8 text-small font-bold tracking-wide text-navy-500 uppercase">
+          Phase 1 · Design foundations
+        </p>
+        <h1 className="mt-3 max-w-4xl text-display font-extrabold">Maths feels like magic.</h1>
+        <p className="mt-6 max-w-2xl text-body-lg">
+          Colours, fonts, spacing and motion from DESIGN.md, wired up and ready for the real pages.
+        </p>
+        <a
+          href={publicEnv.NEXT_PUBLIC_PORTAL_URL}
+          className="mt-10 inline-flex h-13 items-center rounded-full bg-navy-800 px-8 font-bold text-white transition-colors duration-(--duration-fast) ease-out-expo hover:bg-navy-700 md:h-12"
+        >
+          Login
+        </a>
+      </section>
+
+      <section aria-labelledby="colour-heading" className="page-container py-24">
+        <h2 id="colour-heading" className="text-h2">Colour</h2>
+        <div className="mt-10 grid gap-10">
+          {SWATCH_GROUPS.map((group) => (
+            <div key={group.name}>
+              <h3 className="text-h3">{group.name}</h3>
+              <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+                {group.tokens.map((token) => (
+                  <li key={token} className="rounded-2xl bg-white p-2 shadow-soft">
+                    <span className="block h-16 rounded-xl" style={swatchStyle(token)} />
+                    <code className="mt-2 block px-1 text-small">{token}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <h3 className="mt-12 text-h3">Journey sky, day to night</h3>
+        <div
+          className="mt-4 h-20 rounded-3xl shadow-soft"
+          style={{
+            backgroundImage: `linear-gradient(to right, ${JOURNEY_STOPS.map((stop) => `var(--color-${stop})`).join(", ")})`,
+          }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+        <ol className="mt-3 flex justify-between text-small">
+          {JOURNEY_STOPS.map((stop) => (
+            <li key={stop}>{stop}</li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="type-heading" className="page-container py-24">
+        <h2 id="type-heading" className="text-h2">Type</h2>
+        <dl className="mt-10 grid gap-8">
+          {TYPE_SCALE.map((row) => (
+            <div key={row.token} className="grid gap-2 border-t border-navy-50 pt-6 md:grid-cols-[8rem_1fr]">
+              <dt>
+                <code className="text-small text-navy-500">{row.token}</code>
+              </dt>
+              <dd className={row.className}>{row.sample}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-10">
+          Numbers in animations use Outfit with tabular digits:{" "}
+          <span className="numerals text-h3 text-navy-800">348 + 279 = 627</span>
+        </p>
+      </section>
+
+      <section aria-labelledby="motion-heading" className="page-container py-24">
+        <h2 id="motion-heading" className="text-h2">Motion</h2>
+        <div className="mt-10">
+          <MotionCheck />
+        </div>
+      </section>
+
+      <section data-surface="dark" aria-labelledby="night-heading" className="bg-navy-950 py-24 md:py-32">
+        <div className="page-container">
+          <h2 id="night-heading" className="text-h2">
+            Night sky <span className="text-gold">and gold</span>
+          </h2>
+          <p className="mt-4 max-w-2xl text-navy-200">
+            On dark backgrounds, gold is the magic colour and the focus ring turns gold.
           </p>
+          <div className="mt-10 flex flex-wrap gap-4">
+            <a
+              href={publicEnv.NEXT_PUBLIC_PORTAL_URL}
+              className="inline-flex h-13 items-center rounded-full bg-gold px-8 font-bold text-navy-950 shadow-glow md:h-12"
+            >
+              Login
+            </a>
+            <a
+              href="#colour-heading"
+              className="inline-flex h-13 items-center rounded-full border-2 border-gold px-8 font-bold text-gold md:h-12"
+            >
+              Back to colours
+            </a>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }

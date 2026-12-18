@@ -1,3 +1,7 @@
+## Design rules
+
+Every agent must read and follow [DESIGN.md](DESIGN.md) for all colours, fonts, copy tone, layout, motion, pages and the 8-level journey. If a task conflicts with DESIGN.md, ask before breaking the rule.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

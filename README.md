@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Magical Minds Abacus Academy website
 
-## Getting Started
+The marketing site for Magical Minds Abacus Academy: "Maths feels like magic."
 
-First, run the development server:
+- **Design rules:** [DESIGN.md](DESIGN.md) is the source of truth for colours, fonts, motion and pages.
+- **Build plan:** [docs/PLAN.md](docs/PLAN.md) lists the phases and their status.
+
+Stack: Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, GSAP, Lenis, Motion, React Three Fiber.
+
+## Getting started
+
+```bash
+cp .env.example .env.local
+```
+
+```bash
+npm install
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The site runs on [http://localhost:3001](http://localhost:3001). Port 3000 is left for the student portal, which the Login button links to (`NEXT_PUBLIC_PORTAL_URL`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server on port 3001 |
+| `npm run build` / `npm run start` | Production build, then serve it on port 3001 |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Generates Next route types, then runs `tsc` |
+| `npm run test` | Unit tests (Vitest), including the DESIGN.md token and contrast checks |
+| `npm run test:coverage` | Unit tests with coverage (80% minimum on `src/lib`) |
+| `npm run test:e2e` | Playwright tests and review screenshots against the production build on port 3101 (run `npm run build` first) |
+| `npm run gate` | The full phase gate: lint, typecheck, coverage, build, e2e |
 
-## Learn More
+Playwright needs its browser once: `npx playwright install chromium`.
+Review screenshots land in `screenshots/phase-<N>/` (set `PHASE=<N>`; gitignored).
 
-To learn more about Next.js, take a look at the following resources:
+## Environment variables
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [.env.example](.env.example). `NEXT_PUBLIC_` values are baked in at build time, so each environment (local, Vercel Preview, Production) needs its own values before it builds. A missing or invalid value fails the build with a message naming it.

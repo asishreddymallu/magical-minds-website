@@ -1,0 +1,24 @@
+import { test } from "@playwright/test";
+
+/**
+ * Review screenshots, one per route × viewport (project) × motion setting.
+ * Saved to screenshots/phase-<PHASE>/ (gitignored). Set PHASE when gating a later phase.
+ */
+const PHASE = process.env.PHASE ?? "1";
+
+const ROUTES = [{ name: "home", path: "/" }] as const;
+const MOTION_SETTINGS = ["reduce", "no-preference"] as const;
+
+for (const route of ROUTES) {
+  for (const reducedMotion of MOTION_SETTINGS) {
+    test(`screenshot ${route.name} (${reducedMotion} motion)`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(route.path);
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await page.screenshot({
+        path: `screenshots/phase-${PHASE}/${route.name}-${testInfo.project.name}-${reducedMotion}.png`,
+        fullPage: true,
+      });
+    });
+  }
+}

@@ -1,0 +1,41 @@
+import { loadEnvConfig } from "@next/env";
+import { defineConfig, devices } from "@playwright/test";
+
+// Load .env.local the same way Next.js does, so tests see the app's NEXT_PUBLIC_ values.
+loadEnvConfig(process.cwd());
+
+/** E2E runs against a production build on its own port, so it never clashes with `npm run dev` (3001). */
+const PORT = Number(process.env.E2E_PORT ?? 3101);
+const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 2 : 0,
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    {
+      // Most parents visit on Android phones (DESIGN.md §1).
+      name: "phone-375",
+      use: { ...devices["Pixel 7"], viewport: { width: 375, height: 812 } },
+    },
+    {
+      name: "desktop-1440",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+  ],
+  // Needs `npm run build` first. Set E2E_BASE_URL to test an already running server instead.
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : {
+        command: `npx next start -p ${PORT}`,
+        url: baseURL,
+        reuseExistingServer: !process.env.CI,
+        timeout: 60_000,
+      },
+});
