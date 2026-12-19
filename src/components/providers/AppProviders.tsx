@@ -2,6 +2,7 @@
 
 import { MotionConfig } from "motion/react";
 import type { ReactNode } from "react";
+import { MenuStateProvider } from "@/components/layout/menu-state";
 import { DURATION, EASE } from "@/lib/motion/tokens";
 import { HydrationSignal } from "./HydrationSignal";
 import { SmoothScroll } from "./SmoothScroll";
@@ -16,7 +17,9 @@ interface AppProvidersProps {
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <MotionConfig reducedMotion="user" transition={MOTION_DEFAULTS}>
-      <SmoothScroll>{children}</SmoothScroll>
+      <MenuStateProvider>
+        <SmoothScroll>{children}</SmoothScroll>
+      </MenuStateProvider>
       <HydrationSignal />
     </MotionConfig>
   );

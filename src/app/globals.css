@@ -64,12 +64,16 @@
   --font-sans: var(--font-nunito-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* max-w-7xl with fluid side padding (DESIGN.md §4). */
+/*
+ * max-w-7xl with fluid side padding (DESIGN.md §4). The viewport uses viewport-fit=cover, so the
+ * padding is never smaller than a notch or rounded corner (safe-area insets are 0 elsewhere).
+ */
 @utility page-container {
   width: 100%;
   max-width: var(--container-7xl);
   margin-inline: auto;
-  padding-inline: clamp(1.25rem, 5vw, 4rem);
+  padding-left: max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-left));
+  padding-right: max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-right));
 }
 
 /*
@@ -94,6 +98,8 @@
   html {
     background-color: var(--color-ivory);
     color: var(--color-ink);
+    /* The navbar is fixed (about 5rem tall with its gap): keyboard focus and #anchors stop below it. */
+    scroll-padding-top: 6rem;
   }
 
   body {
@@ -157,6 +163,104 @@
     &:focus-visible {
       outline-color: var(--color-gold);
     }
+  }
+}
+
+/*
+ * Navbar pill (DESIGN.md §8). The layer sits behind the navbar content and only its OPACITY
+ * changes when the page scrolls, so the blur fades in with the pill instead of popping.
+ *
+ * Solid ivory is the default. The frosted glass is an upgrade that needs all of:
+ *   - backdrop-filter and color-mix support (else the solid pill stays),
+ *   - a device that can afford it (Navbar sets data-glass="on" unless the device is low-end or
+ *     has Save-Data on),
+ *   - no prefers-reduced-transparency request.
+ *
+ * The last one is an opt-out written positively. `@media not (prefers-reduced-transparency: reduce)`
+ * would be false in any browser that does not know the feature (that is Safari and Firefox today),
+ * and the glass would never switch on there.
+ */
+@layer components {
+  .navbar-glass {
+    background-color: var(--color-ivory);
+    box-shadow: var(--shadow-soft);
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out-expo);
+  }
+
+  [data-scrolled] .navbar-glass {
+    opacity: 1;
+  }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
+    (background-color: color-mix(in srgb, red 50%, transparent)) {
+    [data-glass="on"] .navbar-glass {
+      background-color: color-mix(in srgb, var(--color-ivory) 78%, transparent);
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      backdrop-filter: blur(16px) saturate(1.4);
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      [data-glass="on"] .navbar-glass {
+        background-color: var(--color-ivory);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+    }
+  }
+}
+
+/*
+ * Page transitions (DESIGN.md §6; mechanics in node_modules/next/dist/docs/app/guides/view-transitions.md).
+ * app/template.tsx wraps each page in <ViewTransition enter="page-in" exit="page-out">: the old page
+ * fades out quickly, then the new one rises in (450ms in all). Everything outside the page (the
+ * background) is identical on both routes, so the root snapshot is not animated. The navbar is its own
+ * group (see Navbar.tsx) so it stays painted above the page snapshots.
+ */
+::view-transition {
+  /* Clicks during a transition reach the live page instead of being swallowed by the overlay. */
+  pointer-events: none;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  /*
+   * Some engines' default style sheet blends the two snapshots additively (plus-lighter), which is only
+   * right while a cross-fade keeps their opacities adding up to 1. Chromium does not, but with the
+   * animation off here, an engine that does would draw both at full strength and wash the page out.
+   */
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(.page-out) {
+  animation: var(--duration-fast) var(--ease-out-expo) both page-fade-out;
+}
+
+::view-transition-new(.page-in) {
+  animation: var(--duration-base) var(--ease-out-expo) var(--duration-fast) both page-rise-in;
+}
+
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }
 

@@ -4,6 +4,7 @@ import type { LenisOptions } from "lenis";
 import { ReactLenis, useLenis } from "lenis/react";
 import { useEffect, type ReactNode } from "react";
 import { gsap, ScrollTrigger } from "@/lib/motion/gsap";
+import { RouteChangeReset } from "./RouteChangeReset";
 
 /**
  * Lenis honours prefers-reduced-motion by itself (respectReducedMotion defaults to true):
@@ -48,6 +49,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
   return (
     <ReactLenis root options={LENIS_OPTIONS}>
       <GsapTickerBridge />
+      <RouteChangeReset />
       {children}
     </ReactLenis>
   );

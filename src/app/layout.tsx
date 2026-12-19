@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Nunito_Sans, Outfit } from "next/font/google";
 import "lenis/dist/lenis.css";
 import "./globals.css";
+import { Navbar } from "@/components/layout/Navbar";
+import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { AppProviders } from "@/components/providers/AppProviders";
+import { SITE_NAME } from "@/content/site";
 import { publicEnv } from "@/lib/env/public-env";
 
 const outfit = Outfit({
@@ -17,8 +20,6 @@ const nunitoSans = Nunito_Sans({
   display: "swap",
 });
 
-const SITE_NAME = "Magical Minds Abacus Academy";
-
 export const metadata: Metadata = {
   metadataBase: new URL(publicEnv.NEXT_PUBLIC_SITE_URL),
   title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
@@ -30,13 +31,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#faf8f3",
   colorScheme: "light",
+  // Lets the page use the whole screen so env(safe-area-inset-*) is real (navbar, WhatsApp button, footer).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${outfit.variable} ${nunitoSans.variable} antialiased`}>
       <body className="min-h-svh">
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
+          {children}
+          <WhatsAppButton />
+        </AppProviders>
       </body>
     </html>
   );

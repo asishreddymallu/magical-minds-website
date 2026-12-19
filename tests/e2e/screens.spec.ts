@@ -5,9 +5,17 @@ import { waitForReady } from "./helpers";
  * Review screenshots, one per route × viewport (project) × motion setting.
  * Saved to screenshots/phase-<PHASE>/ (gitignored). Set PHASE when gating a later phase.
  */
-const PHASE = process.env.PHASE ?? "1";
+const PHASE = process.env.PHASE ?? "2";
 
-const ROUTES = [{ name: "home", path: "/" }] as const;
+const ROUTES = [
+  { name: "home", path: "/" },
+  { name: "about", path: "/about" },
+  { name: "programs", path: "/programs" },
+  { name: "competitions", path: "/competitions" },
+  { name: "gallery", path: "/gallery" },
+  { name: "faq", path: "/faq" },
+  { name: "contact", path: "/contact" },
+] as const;
 const MOTION_SETTINGS = ["reduce", "no-preference"] as const;
 
 for (const route of ROUTES) {

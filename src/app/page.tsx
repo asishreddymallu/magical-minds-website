@@ -109,7 +109,12 @@ export default function FoundationsPreview() {
         </div>
       </section>
 
-      <section data-surface="dark" aria-labelledby="night-heading" className="bg-navy-950 py-24 md:py-32">
+      <section
+        data-surface="dark"
+        data-cta-zone
+        aria-labelledby="night-heading"
+        className="bg-navy-950 py-24 md:py-32"
+      >
         <div className="page-container">
           <h2 id="night-heading" className="text-h2">
             Night sky <span className="text-gold">and gold</span>

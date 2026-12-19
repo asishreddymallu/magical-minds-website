@@ -104,11 +104,14 @@ test.describe("focus rings", () => {
     const ringColour = () =>
       page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineColor);
 
-    // Sampled straight after the key press: a transitioned outline would still read the old colour.
+    // Sampled straight after focusing: a transitioned outline would still read the old colour.
+    // One Tab puts the page in keyboard mode (so :focus-visible applies); the navbar now owns the
+    // first Tab stops, so the controls under test are focused explicitly.
     await page.keyboard.press("Tab");
+    await page.locator("main a").first().focus();
     expect(await ringColour()).toBe(NAVY_500);
 
-    await page.keyboard.press("Tab");
+    await page.locator('[data-surface="dark"] a').first().focus();
     expect(await ringColour()).toBe(GOLD);
   });
 });
