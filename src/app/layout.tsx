@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Nunito_Sans, Outfit } from "next/font/google";
 import "lenis/dist/lenis.css";
 import "./globals.css";
+import { Loader } from "@/components/loader/Loader";
+import { LOADER_HEAD_SCRIPT } from "@/components/loader/loader-script";
 import { Navbar } from "@/components/layout/Navbar";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
@@ -38,11 +40,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${outfit.variable} ${nunitoSans.variable} antialiased`}>
+    // suppressHydrationWarning: the script below adds data-first-visit to <html> before React hydrates.
+    <html lang="en" className={`${outfit.variable} ${nunitoSans.variable} antialiased`} suppressHydrationWarning>
+      <head>
+        {/* Runs before the first paint: marks the first visit of a session so CSS can show the loader with no flash. */}
+        <script dangerouslySetInnerHTML={{ __html: LOADER_HEAD_SCRIPT }} />
+      </head>
       <body className="min-h-svh">
         <AppProviders>
           {/* First in the DOM, so it is the first Tab stop on every page. */}
           <SkipLink />
+          {/* A fixed overlay with nothing focusable in it, so it does not change the Tab order. */}
+          <Loader />
           <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
           {children}
           <WhatsAppButton />

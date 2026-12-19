@@ -219,6 +219,101 @@
 }
 
 /*
+ * First-visit loader (DESIGN.md §6; src/components/loader/).
+ *
+ * The overlay is in every page's HTML but hidden by default. Only a first visit shows it: the inline
+ * script in <head> sets data-first-visit on <html> before the first paint, once per session, so a
+ * returning visitor never sees a flash of it. The loader then sets data-loader on <html> to
+ * "exiting" (the push reveal: the overlay slides up, transform only) and "done" (it is removed).
+ *
+ * It must never trap a visitor. If the app's JavaScript never runs, nothing sets "done", so two CSS
+ * animations hide the overlay and give the scroll back, LOADER.cssFailsafeMs (3s) after it showed.
+ * That is just after the 2.5s hard cap, so the script always wins while it is alive. The failsafes
+ * wait with a DELAY, not a duration: the reduced-motion rule below shrinks every animation's duration,
+ * and a failsafe that fired at once would hide the loader before it had shown.
+ */
+@layer components {
+  .loader {
+    display: none;
+  }
+
+  html[data-first-visit] .loader {
+    position: fixed;
+    inset: 0;
+    z-index: 80; /* above the skip link (70) and the mobile menu (60) */
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    touch-action: none;
+    background-color: var(--color-navy-950);
+    animation: loader-failsafe 1ms 3s forwards;
+  }
+
+  /*
+   * The page cannot scroll behind the overlay while the loader counts. The lock lifts the moment the
+   * exit begins (data-loader is set), while the overlay still covers the page, not when it is gone.
+   * With classic scrollbars (Windows, most Linux desktops) a locked page has none, so it is ~15px
+   * wider and reflows when the lock lifts; done here, under the overlay, nobody sees it.
+   * (`scrollbar-gutter: stable` would avoid the reflow, but Chromium 161 ignores it on a locked root.)
+   * Keep in step with isScrollLocked() in loader-state.ts.
+   */
+  html[data-first-visit]:not([data-loader]) {
+    overflow: hidden;
+    animation: loader-unlock 1ms 3s forwards;
+  }
+
+  html[data-loader="exiting"] .loader {
+    transform: translateY(-100%);
+    transition: transform var(--duration-slow) var(--ease-in-out);
+    pointer-events: none;
+  }
+
+  /* The brand name turns slowly around the logo. An <svg> element, so it runs on the compositor. */
+  .loader-orbit {
+    animation: loader-orbit 14s linear infinite;
+  }
+
+  .loader-bead {
+    transition: transform var(--duration-fast) var(--ease-in-out);
+  }
+
+  /* Reduced motion: just the logo, and a fade (run by the script) instead of the slide. */
+  @media (prefers-reduced-motion: reduce) {
+    html[data-loader="exiting"] .loader {
+      transform: none;
+    }
+
+    .loader-counter {
+      display: none;
+    }
+
+    /* The global reduced-motion rule only shortens animations to 0.01ms: the ring must not turn at all. */
+    .loader-orbit {
+      animation: none;
+    }
+  }
+}
+
+@keyframes loader-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes loader-unlock {
+  to {
+    overflow: visible;
+  }
+}
+
+@keyframes loader-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
  * Page transitions (DESIGN.md §6; mechanics in node_modules/next/dist/docs/app/guides/view-transitions.md).
  * app/template.tsx wraps each page in <ViewTransition enter="page-in" exit="page-out">: the old page
  * fades out quickly, then the new one rises in (450ms in all). Everything outside the page (the

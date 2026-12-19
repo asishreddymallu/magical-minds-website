@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { pixelAt, waitForReady } from "./helpers";
 
 /** Review screenshots land in screenshots/phase-<PHASE>/ (gitignored), named per viewport project. */

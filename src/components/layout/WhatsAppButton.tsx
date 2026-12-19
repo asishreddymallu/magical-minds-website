@@ -6,6 +6,7 @@ import { NewTabHint } from "@/components/ui/NewTabHint";
 import { WHATSAPP } from "@/content/site";
 import { DURATION, SPRING } from "@/lib/motion/tokens";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { useLoaderActive } from "@/components/loader/loader-state";
 import { useMenuState } from "./menu-state";
 
 /**
@@ -93,12 +94,14 @@ function ChatIcon() {
 
 /**
  * Floating "chat on WhatsApp" button, bottom-right. Brand colours only (DESIGN.md §2 allows no
- * other hue). It hides while the mobile menu is open and while a CTA zone is on screen.
+ * other hue). It hides while the mobile menu is open, while a CTA zone is on screen, and while the
+ * first-visit loader shows (it then appears as the loader slides away).
  */
 export function WhatsAppButton() {
   const { open: menuOpen } = useMenuState();
   const { ready, inZone } = useCtaZoneInView();
-  const visible = ready && !inZone && !menuOpen;
+  const loaderActive = useLoaderActive();
+  const visible = ready && !inZone && !menuOpen && !loaderActive;
 
   return (
     <AnimatePresence>

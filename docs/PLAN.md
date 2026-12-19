@@ -7,9 +7,9 @@
 
 | Phase | Name | Status |
 |---|---|---|
-| 1 | Foundations | in review |
-| 2 | Layout | pending |
-| 3 | Loader | pending |
+| 1 | Foundations | done |
+| 2 | Layout | done |
+| 3 | Loader | done |
 | 4 | Home hero and 3D abacus | pending |
 | 5 | The Journey | pending |
 | 6 | Other home sections | pending |
@@ -125,6 +125,8 @@
 
 **Risks:** pinning + Lenis + view transitions jitter; scrubbing must never hijack scroll; mobile address bar (`svh`, `ignoreMobileResize`); transform/opacity only; all text lives in the DOM.
 
+**Stars finale (scroll image sequence):** at the Stars level, the child's silhouette bursts into gold stardust that swirls together into the Magical Minds logo, played frame by frame on a `<canvas>` as the visitor scrolls (Apple-style). Frames are rendered from our own Three.js scene (beads scatter into dust and re-form as the logo), not AI-generated, so it stays exactly on-brand. Limits: 60–90 frames, WebP/AVIF, half resolution on phones, loaded only when the visitor nears the Stars level, and reduced motion shows only the final logo frame. Must not affect LCP.
+
 **Verify:** screenshots at each level's scroll position (8 × 2 widths) plus reduced motion; `aria-live` badge announcements; night toggle lands on `#stars`; no long tasks over 50ms while scrolling.
 
 ## Phase 6: Other home sections (Medium)
@@ -166,6 +168,8 @@
 **Files:** security headers (in `next.config.ts` or `vercel.json`); `@vercel/analytics` `<Analytics />` in the root layout; README deploy section.
 
 **Steps:** link the project (needs the owner's Vercel account and go-ahead); env vars per environment (`NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL`, Turnstile keys, Supabase keys); enable Analytics; attach the domain; Lighthouse on the preview URL; promote.
+
+**Also:** add a CSP nonce or hash for the inline head scripts (first-visit loader flag, day/night toggle) so they still run once security headers are on (from the Phase 3 review). Use a hash, not a nonce: a nonce needs dynamic rendering (Next's CSP guide), which the static shells (`cacheComponents`) rule out. Today the only inline head script is `LOADER_HEAD_SCRIPT` in `src/components/loader/loader-script.ts`: allow it with `script-src 'sha256-…'` of that exact string, and recompute the hash whenever the string changes (a unit test that pins it would catch a forgotten update).
 
 **Also:** make the Login e2e test work against a preview URL. It currently compares the link with the local env value, so when `E2E_BASE_URL` is set it should read a separate `E2E_EXPECTED_PORTAL_URL` instead (from the Phase 1 review). The production env check is already done in Phase 1.
 

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { waitForFonts, waitForHydration, waitForReady } from "./helpers";
 
 const WHEEL_DISTANCE = 800;
