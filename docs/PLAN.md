@@ -10,8 +10,8 @@
 | 1 | Foundations | done |
 | 2 | Layout | done |
 | 3 | Loader | done |
-| 4 | Home hero and 3D abacus | 4a committed; 4b and its follow-ups built, not committed |
-| 5 | The Journey | pending |
+| 4 | Home hero and 3D abacus | done |
+| 5 | The Journey | in progress: 5a built (not committed), 5b next |
 | 6 | Other home sections | pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
@@ -511,19 +511,280 @@ After the review, `blockWebGLContexts` moved to `abacus-helpers.ts`; two specs h
 | Headless Chromium reads every WebGL frame back (software compositing) and logs "GPU stall due to ReadPixels" | Happened (4b) | The hero specs composite through SwiftShader (`--use-angle=swiftshader`), which needs no read-back; not suite-wide, as its CPU cost breaks the loader's and Lenis's timing tests |
 | The still drifts from the live scene after tweaks | Low | Re-capture is a gate step; a test checks the still's aspect ratio against the stage |
 
-## Phase 5: The Journey (High; may split into 5a desktop, 5b phone)
+## Phase 5: The Journey (High; four parts, 5a–5d)
 
-**Files**
-- `src/lib/abacus/model.ts` (moved here from Phase 4, decision D5): decimals with a unit rod (`7.5 + 2.75 = 10.25`) and sums turned into bead steps, tested with 10.25 and the eight level sums.
-- `src/content/levels.ts` (+ test that every sum is correct arithmetic): 8 levels with sky stop, scene, copy, sum, badge icon. Sums are placeholders until the real syllabus arrives.
-- `src/components/journey/`: `Journey.tsx` (`gsap.matchMedia` picks the layout), `JourneyDesktop.tsx` (pinned, scrubbed), `JourneyMobile.tsx` (one level per `min-h-svh`, vertical gold line on the left), `useJourneyTimeline.ts`, `SkyBackground.tsx`, `GoldenPath.tsx` (`stroke-dashoffset`), `LevelBadge.tsx`, `AbacusSvg.tsx` (2D, shared model, scrambled answers), `vehicles/*.tsx` (flat SVG), `JourneyEnd.tsx` (`data-cta-zone`)
-- `src/components/ui/`: `StarBurst.tsx`, `ScrambleNumber.tsx`, `LetterBounce.tsx`
+One long scroll from the ground to the stars (DESIGN.md §7): 8 levels, the sky going from ivory to navy-950 with gold stars fading in, a golden path, a flat-SVG vehicle per level, a badge that pops with a star burst, and a 2D abacus solving each level's sum with a scrambled answer. It ends with JourneyEnd ("Your child's journey starts here" → Book a free demo + Login), and `#stars` is where the night toggle lands.
 
-**Risks:** pinning + Lenis + view transitions jitter; scrubbing must never hijack scroll; mobile address bar (`svh`, `ignoreMobileResize`); transform/opacity only; all text lives in the DOM.
+### What shaped this plan
 
-**Stars finale (scroll image sequence):** at the Stars level, the child's silhouette bursts into gold stardust that swirls together into the Magical Minds logo, played frame by frame on a `<canvas>` as the visitor scrolls (Apple-style). Frames are rendered from our own Three.js scene (beads scatter into dust and re-form as the logo), not AI-generated, so it stays exactly on-brand. Limits: 60–90 frames, WebP/AVIF, half resolution on phones, loaded only when the visitor nears the Stars level, and reduced motion shows only the final logo frame. Must not affect LCP.
+1. **Most of what the Journey needs already loads before `load`:** GSAP with ScrollTrigger (the Lenis bridge), Motion (navbar, buttons) and the abacus helpers `model.ts`, `bead-variables.ts` and `scramble.ts` (used by `AbacusFigure`). The lazy chunk only holds the Journey's own logic.
+2. **Any client component rendered in the page loads before `load`.** So the Journey is server components plus one small client island that loads the rest later. The old list's `StarBurst`, `ScrambleNumber` and `LetterBounce` become server markup, with their effects inside the chunk.
+3. **SplitText was weight before `load` that nothing used** (about 3.6 KB gz in the GSAP chunk; the hero splits its words on the server). Dropped (D9).
+4. **The 0.6 KB headroom figure was out of date.** It was measured before `310334b` changed `AbacusFigure`, by a script that is not in the repo. 5a measures again first and commits the measurement as a spec (`budgets.spec.ts`).
+5. **`STARS_ID` lived in a `"use client"` module** (`DayNightToggle.tsx`). A server component that imports it gets a client reference, not the string, so the ids move to a plain module.
+6. **React hydrates server-rendered DOM too.** Every node the Journey adds lengthens the hydration task (50–74ms at 4× CPU in 4b). Repeated art is drawn once and reused with `<symbol>` and `<use>`.
+7. **Lenis's `scrollTo(element)` respects `scroll-padding-top` (6rem).** The toggle stops 96px above `#stars` unless that section sets `scroll-margin-top`.
+8. **Some existing tests change:** the two toggle tests in `layout.spec.ts` (they use a stand-in `#stars`), the full-page home shot in `screens.spec.ts` (full-page captures distort `svh` and sticky layers), and the scrubbed reveal test that `foundations.spec.ts` deferred to this phase.
 
-**Verify:** screenshots at each level's scroll position (8 × 2 widths) plus reduced motion; `aria-live` badge announcements; night toggle lands on `#stars`; no long tasks over 50ms while scrolling.
+### Decisions (approved)
+
+These continue the numbering after Phase 4's D1–D6.
+
+- **D7. Desktop layout: A, pin the scene, scroll the copy.** The sky and a scene panel on the right (path, vehicle, stations) stay put while each level's badge, copy, sum and abacus scroll past on the left. A text-free "night beat" carries the switch to a dark sky, so text never sits on a mid-tone. About 11–12 screens of scroll.
+- **D8. Phone sky: one sky per level.** Each level's screen has its own sky colour: nothing pinned, contrast fixed per level, no sky work on Android.
+- **D9. SplitText: dropped** from the shared `gsap.ts`. DESIGN.md §6 now says it is loaded only by the scenes that use it. The mask rise does not need it.
+- **D10. Bead steps: mixed.**
+  - Addition and subtraction use real soroban technique: direct moves, and 5- and 10-complements.
+    - Rods are worked left to right (highest place first).
+    - A 5-complement is two steps: +5 then −(5 − d); in subtraction −5 then +(5 − d).
+    - A 10-complement is in "formula" order: the carry (+1 on the rod to the left, cascading through 9s) comes first, then this rod takes away 10 − d. In subtraction the borrow (−1 on the left, cascading through 0s) comes first, then this rod adds 10 − d. Either half may need a 5-complement itself (5 + 7: carry, then −5, +2).
+    - Every step changes exactly one rod. Examples: 27 + 15 is 27 → 37 → 47 → 42; 348 + 279 is 348 → 848 → 548 → 648 → 618 → 628 → 627.
+  - Multiplication and division (and √) use the simple method for now: from 0, each rod slides to its answer digit, left to right, as in the hero intro. 24 × 6 is 000 → 100 → 140 → 144.
+  - The engine keeps one interface for every operation (a method per operation in a registry), so × and ÷ can switch to the soroban methods once the academy confirms how it teaches them. The carry-first order is to be confirmed with the academy too (open question 4).
+- **D11. Art: drawn here.** 8 flat-SVG vehicle scenes with a simple neutral child figure, and 8 badge icons. Brand palette only, one file each, so a designer can swap any of them later.
+- **D12. Logo: the 512px `public/brand/logo.png` for now.** The finale's last frame draws the logo no larger than 512px within the frame. **A high-resolution (≥ 1,024px) or vector logo is wanted** so the last frame can be sharp at 1,080px (open question 5).
+- **Added: "Skip the journey" (5a).** A small, visible text link at the start of `#journey` that jumps to JourneyEnd. Focus lands on JourneyEnd, so the next Tab is "Book a free demo".
+- **Added: a desktop progress rail (5c).** Stations 1–8 beside the levels from 1024px, the current level marked, each station a link to its level's section.
+
+### How it works
+
+- **Static first.** One server-rendered Journey serves every width, in its final state: each level's text, badge, sum with its answer, abacus at the answer, and vehicle scene.
+  - Visitors without JS or with reduced motion get exactly this. Everyone else sees it first.
+  - CSS lays it out: one level per screen below 1024px (tablets too), two columns from 1024px.
+  - The Journey abacus has 5 rods at every width.
+- **One island.** `JourneyLoader` (≤ 0.8 KB gz) renders the motion chunk through `next/dynamic`.
+  - It loads after `load` and the first-visit loader, once `#journey` is within a screen of view.
+  - It loads at once if the URL targets the Journey (`#journey`, `#stars`, a level or `#journey-end`).
+  - It never loads under reduced motion.
+  - A component that only renders after a state change is not prerendered (Next 16 lazy-loading guide), so `ssr: false` is not needed.
+- **What the chunk resets.** When it starts, it moves only content still below the screen to its start state; anything in view or above stays final. Nothing the visitor has already seen runs backwards, and a slow or failed chunk still leaves a complete page. The exception is the gold line and the path: from 5b they start undrawn from CSS (the existing reveal pattern), so a failed chunk only loses decoration.
+- **The chunk never changes layout.** Every height comes from media queries known before the first paint, and sticky layers take no height. CLS stays 0, and `#stars` sits in the same place with or without the chunk.
+- **Pinning uses CSS `position: sticky`, not ScrollTrigger pins.** No pin spacers, nothing to clean up on route changes. ScrollTrigger only scrubs: `SCRUB_EASE`, `scrub: true` (Lenis already smooths), `ignoreMobileResize`, no snapping.
+- **Every change can be undone.** The chunk writes only through GSAP, CSS custom properties included, so `context.revert()` restores the server's final state when it unmounts or reduced motion switches on.
+- **Bead steps come from the server.** Each level's steps are computed when the page is built and written into a `data-steps` attribute. The chunk maps them onto the existing bead variables, and a CSS transition glides the beads.
+
+### 5a. Static Journey (all widths; also the reduced-motion and no-JS version)
+
+| File | Action | Why |
+|---|---|---|
+| `docs/PLAN.md`, `DESIGN.md` §6 | UPDATE | This plan and the status table; SplitText's row (D9) |
+| `src/lib/motion/gsap.ts` (+test) | UPDATE | Drop SplitText (D9) |
+| `src/content/levels.ts` (+test) | UPDATE | Slug (also the section id, so Stars is `#stars`), name, scene, one line of copy, sky, vehicle, badge icon, sum as exact decimal strings, whether the abacus shows. Tests: every sum is exactly right and fits 5 rods |
+| `src/content/journey.ts` | NEW | The Journey's intro, the skip link and JourneyEnd copy; `JOURNEY_ID`, `STARS_ID`, `JOURNEY_END_ID` |
+| `src/content/home.ts`, `DayNightToggle.tsx` | UPDATE | Drop `JOURNEY_PREVIEW`; import the ids |
+| `src/lib/abacus/decimal.ts` (+test) | NEW | D5's unit rod: decimals as scaled whole numbers, the unit rod's index, en-IN formatting ("1,764", "10.25") |
+| `src/lib/abacus/sum.ts` (+test) | NEW | Check a sum exactly (÷ by answer × divisor, √ by answer²); write it ("√1,764") and speak it ("27 plus 15 equals 42") |
+| `src/lib/abacus/steps.ts`, `soroban.ts` (+tests) | NEW | D5's sum-to-steps (D10): the registry, the soroban moves, the simple method, and the `data-steps` codec |
+| `src/lib/abacus/framing.ts`, `AbacusSvg.tsx` (+tests) | UPDATE | The unit mark on a chosen rod (`unitRod`). The hero's drawing stays the same (test) |
+| `src/components/journey/Journey.tsx` | NEW | `#journey`: the intro, the skip link and the levels |
+| `src/components/journey/Level.tsx`, `LevelBadge.tsx`, `LevelSum.tsx`, `LevelAbacus.tsx` | NEW | One station: badge on the gold line, name (letters split on the server for the bounce, read once by screen readers), scene, copy, sum (the visible copy hidden from screen readers, plus a spoken copy), and the abacus at the answer with `data-steps`. The scene sits above the text on phones and on the right from 1024px |
+| `src/components/journey/JourneySprite.tsx`, `art/scenes/*.tsx`, `art/badges/*.tsx` | NEW | One hidden sprite for what repeats (the star, the badge rim); 8 scenes and 8 badge icons (D11) |
+| `src/components/journey/JourneyEnd.tsx` | NEW | "Your child's journey starts here", Book a free demo (gold, magnetic on desktop) and Login (gold outline, to the portal); a `data-cta-zone` on navy-950 |
+| `src/app/page.tsx`, `src/components/home/JourneyPlaceholder.tsx` | UPDATE, DELETE | |
+| `src/app/globals.css` | UPDATE | The layouts, a sky and text tone per level with a colour band in each level's top padding, stars on the dark levels, the gold line, scroll margins, the skip link |
+| `tests/unit/journey-contrast.test.ts`, `tests/unit/journey.test.tsx` | NEW | Every text colour on each level's sky passes AA; the server render (headings, ids, abaci at their answers, unit mark, links) |
+| `tests/e2e/budgets.spec.ts` | NEW | JS before `load` (375px, returning visit) and the home document's size |
+| `tests/e2e/journey.spec.ts`, `journey-screens.spec.ts`, `journey-helpers.ts` | NEW | See tests |
+| `tests/e2e/layout.spec.ts`, `screens.spec.ts`, `abacus-helpers.ts` | UPDATE | Toggle tests use the real `#stars`; the home shot becomes the first screen plus per-level shots; `svgAbacusValue` reads any abacus and its unit rod |
+
+**Risks**
+- HTML and hydration growth. Mitigated with a sprite and lean 5-rod drawings, and measured.
+- The complement and carry rules. Mitigated with exhaustive pure tests (every sum of two digits, 99 + 1, 42 − 15, 7.5 + 2.75).
+- Art quality (D11).
+- Editing `AbacusSvg` under the hero. Covered by the "unchanged" test and the hero e2e.
+
+**Budget**
+- JS before `load`: no growth over the new measurement, minus SplitText.
+- Home document: ≤ +14 KB gz (HTML and RSC payload) for the whole Journey.
+- Hydration: ≤ +10ms at 4× CPU.
+
+**Tests**
+- Vitest:
+  - Every sum is exactly right, including 7.5 + 2.75 = 10.25 and √1764 = 42.
+  - Steps start at the first operand (0 for the simple method), end at the answer, and change one rod each; the named sequences above, 99 + 1, 42 − 15 and 7.5 + 2.75 (00750 → 00950 → 01950 → 01050 → 01000 → 01020 → 01025 on 5 rods).
+  - Decimals round-trip; sums are written and spoken correctly.
+  - Server render: 8 `h3`s in order, the ids, each abacus at its answer, the unit mark on Achievers' unit rod, JourneyEnd's links. Contrast.
+- Playwright:
+  - With JS off and with reduced motion, every level's name, copy, sum and answer is visible, and each abacus reads its answer.
+  - `/#journey`, `/#stars` and `/#journey-end` land with the heading below the navbar.
+  - The toggle jumps to the real `#stars`, shows the moon, and goes back.
+  - "Skip the journey": visible, jumps to JourneyEnd, focus lands there, and the next Tab is "Book a free demo"; with JS, without JS and with reduced motion.
+  - The LCP, CLS and budgets specs pass.
+- Screenshots (`screenshots/phase-5a/`): each level's scroll position at 375, 1024 and 1440, with reduced motion and with JS off; JourneyEnd; the toggle landing.
+
+**Commit:** `feat: phase 5a static journey - levels, decimal unit rod, bead steps, server-rendered stations`
+
+### 5a as built (2026-12-19)
+
+The static Journey is done: eight levels, each on its own sky, with the gold line, scene, badge, sum and answer, and an abacus at the answer. "Skip the journey" and JourneyEnd are done too. Not committed.
+
+**Gate.** `npm run gate` passes:
+- lint and typecheck clean;
+- Vitest: 1,067 tests in 64 files, `src/lib` coverage 100% (statements, branches, functions, lines);
+- build: every route static;
+- Playwright: 462 passed, 72 skipped (each skip is a test written for another width's project; budgets and the large-text checks run on the phone project only).
+
+Then the React/TypeScript and accessibility reviews; what they found is below.
+
+Screenshots are in `screenshots/phase-5a/`:
+- the intro, each level and JourneyEnd at 375, 1024 and 1440, each with motion, with reduced motion and with JS off;
+- the toggle landing;
+- every page, as in earlier phases.
+
+**Measures.** Production build (`next start`, gzip), 375px, returning visit unless a row says otherwise.
+
+| Measure | Budget | 5a |
+|---|---|---|
+| JS before `load` | No growth over the new measurement, minus SplitText | 261.3 KB gz in 12 scripts, the same in 3 runs. At `310334b` it was 264.2 KB. The GSAP chunk lost SplitText (50.0 → 47.7 KB), and the Journey adds no client code. `budgets.spec.ts` now holds it to 261.3 + 0.8 KB |
+| JS on the other pages | — | 0.6 KB gz less on every page but home. The day/night toggle no longer pulls in the hero's `framing.ts` and `layout.ts` (a review fix, below) |
+| Home document (HTML and RSC payload) | ≤ +14 KB gz (31.4 KB) | 30.0 KB gz, 256.6 KB raw. At `310334b` it was 17.4 KB, so the Journey adds 12.6 KB |
+| Hydration at 4× CPU | ≤ +10ms | 66–67ms, up from about 56ms: +10–11ms, at the limit (see "Known gaps") |
+| LCP element | The H1 | The H1, on first and returning visits (e2e and Lighthouse) |
+| CLS | < 0.01 | Under 0.01 in e2e. Lighthouse: 0 on returning visits, 0.0003 on first visits |
+
+**Lighthouse mobile.** Simulated throttling, Lighthouse's default Chrome (no GPU), 3 rounds each. The DOM is 1,190 elements.
+
+| Visit | Performance | Accessibility | Best practices | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|
+| First | 100 | 96 \* | 100 | 0.91s | 0 | 0.0003 |
+| Returning | 100 | 100 | 96 † | 0.91s | 9–30ms | 0 |
+
+\* axe read the hero sub-line partway through its word reveal after the loader, as in 4b. The Journey passes (returning visits score 100).
+† Chrome without a GPU logs WebGL "no context" errors while the hero keeps its SVG (4b follow-ups). This was there before Phase 5.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| A sky and a text tone per level | Two text tones, light and dark, chosen by the sky (`skyTone`). Each tone sets body, heading, accent and sum colours (`tones.ts`) | Fewer pairs to keep at AA. The contrast test checks every colour on every sky |
+| The answer in the sum's colour | The answer in a gold pill on every sky: navy-950 on gold, about 12:1 | Gold text fails on the light skies. The pill reads the same everywhere |
+| A sprite for the star and the badge rim | The sprite holds the star. Each badge draws its own rim, and a `<span>` around the badge draws the gold line with `::before` and `::after` | An `<svg>` cannot carry pseudo-elements, and a shared rim saved nothing |
+| Stars on the dark levels | Kept away from the text: above it on phones, fading out by 42svh; beside it from 1024px | A dot next to a word read as a full stop. Until the review the fade was a share of the level's height, so on a 320×568 phone, where a level outgrows the screen, stars reached the eyebrow |
+| Scroll margins | `scroll-margin-top: -6rem` on each level | A level's top padding is only sky, so a link to a level lands with its sky filling the screen under the navbar. That includes the toggle's `#stars` landing |
+| `AbacusSvg` unchanged under the hero | Every bead takes its gold from one `<g>`; the red bead's class overrides it | The home document was 126 bytes over its budget, and this removed 196 `fill` attributes. The hero's drawing is unchanged (abacus tests and hero e2e) |
+| Letters split on the server | The letters are `inline-block` only with motion and scripting on; otherwise the name is plain kerned text. `overflow-wrap: anywhere` lets a name break when it cannot fit | The letters bounce from 5b. Until then, and always for reduced motion and no JS, the name reads as normal text. Before the review, at 200% text on a phone, three names ran off the screen |
+| `journey.ts` holds the ids and the copy | It imports nothing. `JOURNEY_ABACUS_RODS` lives in `levels.ts` | The day/night toggle, on every page, imports `STARS_ID` from it. Through `framing.ts` it pulled the hero's layout code into every page (a review fix) |
+| JourneyEnd's Login | `LoginButton` takes a `variant`, secondary on JourneyEnd. `JOURNEY_END` has no Login copy | There is one Login label and link, the navbar's |
+| `steps.ts`, `soroban.ts` and the codec | The codec is its own module, `step-codec.ts`: the start and every step's digits, with each step's rod read back from them | It is the contract with the 5b chunk, tested on its own |
+| — | `role="list"` on the levels' `<ol>` | Safari drops a list's semantics when it has no bullets (review) |
+| — | The red bead rests on the rod the last step moved; for the Achievers that is the hundredths | That is where 5b's animation ends, so the static and the animated end match |
+| Art | `art/scenes/*.tsx` and `art/badges/*.tsx`, one file each, with shared parts in `art/parts.tsx` and an index | D11 |
+
+**Reviews.** The React/TypeScript and accessibility reviewers found nothing above MEDIUM.
+
+Fixed:
+- the toggle's import chain;
+- the list role;
+- the star fade and the clipped names;
+- tests for `soroban.ts`'s two refusals, plus the removal of an unreachable fallback, so `src/lib` is back to 100%;
+- a contrast test for "Skip the journey";
+- a stale comment in `bead-variables.ts`.
+
+Kept:
+- **`nowrap` on the name**, which both reviewers suggested. It would clip a name at 200% text, so the name now breaks only when it cannot fit.
+- **No guard of its own in `times()`.** Every product goes through `atPlaces`, which refuses an unsafe number; that is now tested.
+- **No focus ring on the skip link's target.** JourneyEnd is a section, not a control, and the next Tab lands on the ringed button.
+
+**Known gaps**
+- **Hydration is at its limit.** React hydrates every server node, and the Journey adds 706 of the page's 1,218 elements: 300 in the 7 abaci (175 of them bead `<use>`s), 160 in the scenes, 58 in the badges and 56 letter spans. 5b must keep its own start-up out of that task. It can win time back with fewer nodes, for example one `<use>` per rod instead of one per bead, with each rod's custom properties set on its `<use>` (140 fewer elements).
+- **Tablets (768–1023px) use the phone layout,** with spare room around the scene. 5b finishes phones and tablets.
+- **At 320px the WhatsApp button can sit over the edge of an abacus.** That is decoration: the button covers no link or button (e2e).
+- **At 200% text on a 320px phone, the Achievers' "10.25" pill reaches 5px past the screen's edge.** That is its padding, not its digits.
+
+### 5b. Motion layer (all widths; finishes phones and tablets)
+
+Adds the island and the lazy chunk; bead steps scrubbed by scroll and the scrambled answer; the badge pop with its star burst and letter bounce; the heading mask rise; the phone's gold line drawing itself; one polite "reached" announcement per level. Desktop keeps its static two-column layout until 5c.
+
+| File | Action | Why |
+|---|---|---|
+| `src/components/journey/JourneyLoader.tsx` (+test), `src/lib/journey/load-trigger.ts` (+test) | NEW | The island, and its load decision as a pure function |
+| `src/components/abacus/use-load-trigger.ts` | UPDATE | Export `usePageLoaded` so the island reuses it (no new bytes) |
+| `src/components/journey/live/JourneyLive.tsx` | NEW | Chunk entry: start states, desktop and phone branches with `gsap.matchMedia`, revert |
+| `src/components/journey/live/level-effects.ts` | NEW | Steps by scroll; reaching and leaving a level (pop, burst, bounce, scramble, announcement) |
+| `src/components/journey/live/star-burst.ts`, `phone-line.ts`, `reveal.ts` | NEW | The burst (stars made on demand, transform and opacity only); the line as a `scaleY` with station dots; the mask rise |
+| `src/lib/journey/{arming,progress,burst}.ts` (+tests) | NEW | Which elements get a start state; scroll progress to step and to the reach point; answer settle times; seeded burst paths ≤ 1s |
+| `src/app/globals.css` | UPDATE | Start poses only under `[data-armed]`; bead glides while live |
+| `tests/e2e/journey-live.spec.ts`, `foundations.spec.ts` | NEW, UPDATE | See tests; the scrubbed reveal test |
+
+**Risks:** the island's size (the budgets spec checks it); the chunk starting while the Journey is in view (hash landings, fast scrollers, slow networks), handled by the start-state rule with CLS specs on `/#journey`, `/#riders` and `/#stars`; Motion's `animate()` adding code to the chunk (measure, fall back to GSAP); the toggle's 1s jump scrolling through all 8 levels (cheap writes; tested).
+
+**Budget:** island ≤ 0.8 KB gz with JS before `load` still within the 5a measurement + 0.8 KB; chunk ≤ 12 KB gz, never before `load` on a normal landing, never under reduced motion or with JS off; setup split per level, no task over 50ms at 4× CPU.
+
+**Tests**
+- Vitest: the trigger table (hash, nearness, `load`, the loader, reduced motion); start states below, in and above the screen; scroll progress to step always moves forward and lands on the answer exactly at the reach point; bursts under 1s, transforms only.
+- Playwright: chunk timing (not before `load`, on approach, at once on a hash landing, never with reduced motion or JS off); CLS < 0.01 while the chunk starts; the scrub follows scroll linearly (the gold line's scale at 25/50/75% within 2%); the answer shows "?" before the level is reached and the real answer after, while the spoken sum never changes; one announcement per level; scrolling never hijacked (programmatic scrolls land where sent; wheel and touch never `preventDefault`-ed); switching reduced motion on mid-visit leaves every level final; clean console; no long tasks over 50ms in a scripted scroll.
+- Screenshots (`phase-5b/`): each level reached at 375, 1024 and 1440 with motion; mid-steps at 375.
+
+**Commit:** `feat: phase 5b journey motion - lazy chunk, bead steps, badge pops, scrambled answers, gold line`
+
+### 5c. Desktop pinned scene and progress rail (≥ 1024px)
+
+Adds a sticky sky (five gradient layers crossfading by opacity, stars fading in); a sticky scene panel on the right, where the golden path draws with `stroke-dashoffset` and pans with a transform, the vehicle rides it and changes at each station, and the stations light up; a text-free "night beat" screen between Flyers and Endeavours (its height from a media query, not from the chunk); and the progress rail.
+
+| File | Action | Why |
+|---|---|---|
+| `src/components/journey/JourneySky.tsx`, `JourneyScene.tsx`, `NightBeat.tsx` | NEW | Server-rendered, hidden from screen readers; shown only once live, with the static layout as the fallback |
+| `src/components/journey/ProgressRail.tsx` | NEW | `<nav aria-label="Journey levels">`: 8 station links (`#starters` … `#stars`), sticky beside the levels from 1024px. The chunk marks the current station (`aria-current="step"`, gold fill) and lights the passed ones. The links work without JS; under reduced motion the current station changes without animation |
+| `src/lib/journey/path.ts` (+test) | NEW | Path and stations; a position-and-angle table sampled once, so scrolling never reads layout |
+| `src/lib/journey/sky.ts` (+test) | NEW | Layer opacities by progress; the blend to dark falls inside the night beat |
+| `src/components/journey/live/desktop-scene.ts` | NEW | Sky, stars, path draw and pan, vehicle position and changes, the rail's current station |
+| `src/app/globals.css` | UPDATE | The live layout from 1024px |
+| `tests/e2e/journey-desktop.spec.ts` | NEW | See tests |
+
+**Risks:** text contrast on a moving sky (the night beat and a pixel-sampled contrast test); the cost of full-screen layers (opacity only, `will-change` only while live); `overflow: hidden` on any ancestor of a sticky layer would pin it inside that box (use `clip`); fitting it all at 1024×768; scroll length (one constant, about a screen per level, tuned on screenshots).
+
+**Budget:** chunk total ≤ 15 KB gz; no long tasks while scrolling; scrolling animates only transform, opacity and the path's stroke.
+
+**Tests**
+- Vitest: stations at their lengths along the path with the right position and angle; the pan keeps the vehicle in the panel's middle band; the sky's opacities at each level, the blend window inside the beat.
+- Playwright (1024, 1440): the panel and sky hold still while the levels scroll; the vehicle is at station *i* when level *i* is centred; the drawn length follows scroll linearly; contrast sampled behind every text block at every 10% of the Journey is ≥ 4.5:1 (3:1 for large text); the rail marks the right station as each level is centred, and each station link lands its level's heading below the navbar; with reduced motion or JS off, the static layout stays and nothing but the rail is sticky.
+- Screenshots (`phase-5c/`): each level and the night beat at 1024 and 1440.
+
+**Commit:** `feat: phase 5c desktop journey scene - pinned sky and scene panel, golden path, vehicles, progress rail`
+
+### 5d. Stars finale
+
+At the Stars level the beads scatter into gold stardust that swirls together into the Magical Minds logo, played frame by frame on a 2D `<canvas>` as the visitor scrolls. The frames come from our own three.js scene (the abacus at 1,764, then the dust, then the logo), not AI-generated, so it stays on-brand. Everyone else gets a poster of the final frame. It never reuses the hero's WebGL context: the frames are pre-rendered images.
+
+| File | Action | Why |
+|---|---|---|
+| `src/app/dev/stars-frames/page.tsx`, `StarsFrames.tsx` | NEW | A renderer page for development only (`notFound()` in production). It reuses the hero's bead parts for the same look, seeded dust, logo targets sampled from the logo, and a deterministic `renderFrame(i)` |
+| `tests/capture/stars-frames.capture.ts`, `playwright.capture.config.ts`, `package.json` | NEW, UPDATE | `npm run capture:frames`: canvas → sharp → AVIF and WebP at 1080² and 540², posters and a manifest |
+| `public/images/journey/stars/…` | NEW | The frames and posters, committed like the hero stills |
+| `src/lib/journey/frames.ts`, `sequence.ts` (+tests) | NEW | The manifest; scroll progress to frame; load order (first, last, then halves); nearest loaded frame |
+| `src/components/journey/StarsLevel.tsx` | NEW | The canvas, plus a `<picture>` poster of the final frame. CSS picks the poster before the first paint for reduced motion, JS off and low-end devices; the player shows it when Save-Data is on. Lazy-loaded, so the animated version never fetches it |
+| `src/components/journey/live/stars-player.ts` | NEW | Its own chunk, loaded when Stars is within 2 screens (at once on `/#stars`): decodes frames near the current position, draws the nearest loaded frame, pauses off screen. Sticky on desktop, in normal flow on phones |
+| `tests/unit/stars-frames.test.ts`, `tests/e2e/journey-stars.spec.ts` | NEW | See tests |
+| `docs/PLAN.md` | UPDATE | Phase 5 as built, measurements, status |
+
+**Risks:** frame weight and AVIF decode time on low-end Android (step 1 is a trial: render 3 sample frames, then pick size, quality and frame count); memory (image elements with a decode window, never every frame as a bitmap); logo sharpness (D12); deterministic renders (seeded, fixed time step); about 3–4 MB of images in the repo; on a `/#stars` landing the poster or canvas is that view's LCP element, which is expected (the H1 rule is for landing at the top).
+
+**Budget:** player ≤ 4 KB gz; 60–90 square frames: phones (< 768px) 540², ≤ 600 KB AVIF in total and ≤ 12 KB a frame; wider screens 1080², ≤ 1.8 MB and ≤ 36 KB a frame; WebP sets ≤ 1.4× the AVIF size; posters ≤ 40 KB each; nothing fetched before Stars is within 2 screens.
+
+**Tests**
+- Vitest: the manifest (frame count and dimensions, every file within budget, phone frames half the wide size, posters) and the sequence maths.
+- Playwright: no frame requested until Stars is near, and at once on `/#stars`; phones get the 540 set; reduced motion, JS off and low-end devices get only the poster; with the live hero on, the page still has exactly one WebGL context and the finale canvas is 2D; scrolling draws frame 0 through to the last (checked against the poster's pixels); the toggle landing shows the moon, the Stars heading and frame 0; no long tasks while scrubbing; `/dev/stars-frames` is a 404 in production.
+- Screenshots (`phase-5d/`): Stars at start, middle and end at 375, 1024 and 1440; the reduced-motion final frame; the toggle landing.
+
+**Commit:** `feat: phase 5d stars finale - pre-rendered frame sequence, canvas player, posters`
+
+### Gate for every part
+
+lint → typecheck → coverage (`src/lib` stays at 100%) → build → e2e (budgets and screenshots included) → Lighthouse mobile, first and returning visit (5a, 5b, 5d) → React/TypeScript and accessibility reviews → this file's "as built" → commit.
+
+### Budgets at a glance
+
+| Item | Budget | Part |
+|---|---|---|
+| JS before `load` (375px, returning visit) | No growth over the 5a measurement; island ≤ 0.8 KB gz | 5a measures, 5b |
+| Journey motion chunk | ≤ 15 KB gz, after `load` only | 5b, 5c |
+| Finale player chunk | ≤ 4 KB gz, only near Stars | 5d |
+| Frames | Phones ≤ 600 KB, wide ≤ 1.8 MB (AVIF); posters ≤ 40 KB | 5d |
+| Home document | ≤ +14 KB gz | 5a–5c |
+| Hydration at 4× CPU | ≤ +10ms | 5a, 5b |
+| LCP / CLS | The H1 at all three widths; CLS < 0.01, chunk start-up and hash landings included | all |
+| Lighthouse mobile | Performance and Accessibility ≥ 90 (aim for 100) | 5a, 5b, 5d |
+| WebGL contexts | Exactly one (the hero's) | 5d |
 
 ## Phase 6: Other home sections (Medium)
 
@@ -578,3 +839,5 @@ After the review, `blockWebGLContexts` moved to `abacus-helpers.ts`; two specs h
 1. Production portal URL and site domain.
 2. Real content: syllabus and sums per level, stats, testimonials, student photos (with permission), Latha's bio, contact numbers, competition winners. Placeholders live in `src/content/` until then.
 3. Demo storage details (Phase 8).
+4. How the academy teaches on the soroban (Phase 5, D10): the order of a 10-complement (carry first, as built, or this rod first), and the methods for × and ÷ (the Journey slides each rod to the answer until then).
+5. A high-resolution (≥ 1,024px) or vector logo (Phase 5, D12). Only the 512px PNG exists.

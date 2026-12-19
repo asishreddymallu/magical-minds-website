@@ -1,0 +1,34 @@
+/**
+ * The Journey's own copy and ids (DESIGN.md §7). A plain module, so server components get the
+ * strings themselves: an id exported from a "use client" file reaches a server component as a
+ * client reference, not a string. It imports nothing: the day/night toggle, on every page, takes
+ * STARS_ID from here and must not bring anything else into the client.
+ * ⚠️ PLACEHOLDER copy, like the levels'.
+ */
+
+/** The Journey's section: the hero's "See the journey" lands here. */
+export const JOURNEY_ID = "journey";
+
+/** The last level's section: the day/night toggle jumps here (docs/PLAN.md, decision 1). */
+export const STARS_ID = "stars";
+
+/** "Your child's journey starts here": where "Skip the journey" lands. */
+export const JOURNEY_END_ID = "journey-end";
+
+export const JOURNEY = {
+  eyebrow: "Eight levels",
+  heading: "From the ground to the stars",
+  intro: "Every child starts at the starting line. Level by level, they count faster, think clearer and shine brighter.",
+  /** A small text link before the levels, for anyone who would rather not scroll through all eight. */
+  skipLink: "Skip the journey",
+  /** "Level 1": the small line above each level's name. */
+  levelLabel: "Level",
+  /** Screen readers hear it before the sum: "The sum: 27 plus 15 equals 42". */
+  sumLabel: "The sum",
+} as const;
+
+export const JOURNEY_END = {
+  heading: "Your child's journey starts here",
+  body: "Book a free demo class. We will find the right starting level for your child.",
+  primaryCta: { label: "Book a free demo", href: "/contact" },
+} as const;

@@ -4,8 +4,8 @@
  * element around the drawing. The hero's figure sets them from its state, so the SVG always shows
  * the abacus's number, and can stand in for the 3D canvas whenever WebGL fails.
  *
- * Two properties per rod, counted from the units rod (place 0), so a 5-rod and a 9-rod drawing read
- * the same ones: `--abacus-upper-<place>` (1 when the upper bead counts) and `--abacus-lower-<place>`
+ * Two properties per rod, counted from the rightmost rod (place 0; the units rod unless the drawing
+ * shows decimals, as the Journey's Achievers' does), so a 5-rod and a 9-rod drawing read the same ones: `--abacus-upper-<place>` (1 when the upper bead counts) and `--abacus-lower-<place>`
  * (how many lower beads count, 0 to 4). An unset property is 0. Pure: no DOM, no React.
  */
 import { ABACUS_LAYOUT } from "./layout";

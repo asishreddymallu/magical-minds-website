@@ -3,13 +3,8 @@
 import { useLenis } from "lenis/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { STARS_ID } from "@/content/journey";
 import { DURATION } from "@/lib/motion/tokens";
-
-/**
- * The id of the Journey's last section (built in Phase 5). The toggle jumps to it; until a page
- * renders an element with this id, the toggle does nothing.
- */
-export const STARS_ID = "stars";
 
 /** DESIGN.md §6: UI animations stay at or under one second. */
 const JUMP_DURATION_S = 1;

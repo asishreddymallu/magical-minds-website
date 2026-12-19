@@ -33,9 +33,22 @@ describe("fitScale", () => {
 });
 
 describe("hasUnitMark", () => {
+  const marked = (rodCount: number, unitRod?: number) =>
+    Array.from({ length: rodCount }, (_, index) => index).filter((index) => hasUnitMark(index, rodCount, unitRod));
+
   it("marks the units rod and every third rod to its left", () => {
-    const marked = Array.from({ length: 9 }, (_, index) => index).filter((index) => hasUnitMark(index, 9));
-    expect(marked).toEqual([2, 5, 8]);
+    expect(marked(9)).toEqual([2, 5, 8]);
+    expect(marked(5)).toEqual([1, 4]);
+  });
+
+  it("counts from a chosen units rod, both ways, for decimals (D5)", () => {
+    expect(marked(5, 2)).toEqual([2]);
+    expect(marked(9, 5)).toEqual([2, 5, 8]);
+    expect(marked(9, 4)).toEqual([1, 4, 7]);
+  });
+
+  it("is the same as before when the units rod is the rightmost", () => {
+    expect(marked(9, 8)).toEqual(marked(9));
   });
 });
 

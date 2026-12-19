@@ -127,7 +127,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | Library | Job |
 |---|---|
 | **GSAP + ScrollTrigger** | Scroll-driven scenes, pinning, the day→night journey, SVG path drawing |
-| **GSAP SplitText** | Text reveals (mask rise, word stagger) |
+| **GSAP SplitText** | Text reveals (mask rise, word stagger), loaded only by the scenes that use it. Text that must be in place at first paint is split on the server instead |
 | **Lenis** | Smooth scroll (synced with ScrollTrigger) |
 | **Motion** (`motion/react`) | Hover, tap, toggles, star bursts, layout transitions |
 | **React Three Fiber + drei** | 3D abacus and journey vehicles |

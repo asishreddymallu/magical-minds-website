@@ -1,0 +1,93 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+/**
+ * Byte budgets for the home page (docs/PLAN.md, Phase 5 "Budgets at a glance"), measured on the
+ * production build the suite runs against. `next start` compresses its responses with gzip, and
+ * Resource Timing's `encodedBodySize` is the body as it came over the wire, so these are gzip bytes.
+ * Measured once, at 375px on a returning visit (no loader): most parents visit on Android phones
+ * (DESIGN.md §1). A KB here is 1,024 bytes.
+ */
+
+const KB = 1024;
+
+/**
+ * JS fetched before `load`. It measured 264.2 KB in 12 scripts before Phase 5 (310334b) and 261.3 KB
+ * after 5a, which dropped SplitText (D9) and adds no client code. The budget is 5a's measurement plus
+ * the 0.8 KB that 5b's JourneyLoader island may add; the Journey's motion loads after `load`.
+ */
+const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
+
+/**
+ * The home document, HTML and its inline RSC payload together: 17.4 KB before Phase 5 (310334b)
+ * plus the 14 KB the whole Journey may add (docs/PLAN.md, Phase 5 budgets). 5a measured 30.0 KB.
+ */
+const HOME_DOCUMENT_BUDGET = 31.4 * KB;
+
+/** `next start` leaves smaller responses uncompressed (the `compression` middleware's threshold). */
+const COMPRESSION_THRESHOLD = 1 * KB;
+
+interface Transfer {
+  path: string;
+  encoded: number;
+  decoded: number;
+}
+
+interface HomeTransfers {
+  document: Transfer;
+  scriptsBeforeLoad: Transfer[];
+}
+
+/** What the home page fetched, read once `load` has finished. */
+async function homeTransfers(page: Page): Promise<HomeTransfers> {
+  await page.goto("/", { waitUntil: "load" });
+  await page.waitForFunction(() => {
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return navigation !== undefined && navigation.loadEventEnd > 0;
+  });
+  return page.evaluate(() => {
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    const transfer = (entry: PerformanceResourceTiming) => ({
+      path: new URL(entry.name).pathname,
+      encoded: entry.encodedBodySize,
+      decoded: entry.decodedBodySize,
+    });
+    const scriptsBeforeLoad = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((entry) => new URL(entry.name).pathname.endsWith(".js") && entry.responseEnd <= navigation.loadEventStart)
+      .map(transfer);
+    return { document: transfer(navigation), scriptsBeforeLoad };
+  });
+}
+
+const kb = (bytes: number) => `${(bytes / KB).toFixed(1)} KB`;
+const total = (transfers: Transfer[]) => transfers.reduce((sum, { encoded }) => sum + encoded, 0);
+
+test.describe("home page byte budgets (375px, returning visit)", () => {
+  test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
+
+  test("JS fetched before load stays within budget", async ({ page }, testInfo) => {
+    const { scriptsBeforeLoad } = await homeTransfers(page);
+    const bytes = total(scriptsBeforeLoad);
+    testInfo.annotations.push({
+      type: "JS before load",
+      description: `${kb(bytes)} gz in ${scriptsBeforeLoad.length} scripts: ${scriptsBeforeLoad
+        .map(({ path, encoded }) => `${path.split("/").pop()} ${kb(encoded)}`)
+        .join(", ")}`,
+    });
+
+    expect(scriptsBeforeLoad.length, "the page fetched no scripts before load").toBeGreaterThan(0);
+    // Measured compressed, or the budget means nothing.
+    for (const script of scriptsBeforeLoad.filter(({ decoded }) => decoded > COMPRESSION_THRESHOLD)) {
+      expect(script.encoded, `${script.path} came uncompressed`).toBeLessThan(script.decoded);
+    }
+    expect(bytes, `JS before load is ${kb(bytes)} gz`).toBeLessThanOrEqual(JS_BEFORE_LOAD_BUDGET);
+  });
+
+  test("the home document stays within budget", async ({ page }, testInfo) => {
+    const { document } = await homeTransfers(page);
+    testInfo.annotations.push({ type: "home document", description: `${kb(document.encoded)} gz (${kb(document.decoded)} raw)` });
+
+    expect(document.encoded, "the document came uncompressed").toBeLessThan(document.decoded);
+    expect(document.encoded, `the home document is ${kb(document.encoded)} gz`).toBeLessThanOrEqual(HOME_DOCUMENT_BUDGET);
+  });
+});

@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({ lenis: undefined as { scrollTo: (...args: unkn
 
 vi.mock("lenis/react", () => ({ useLenis: () => mocks.lenis }));
 
-import { DayNightToggle, STARS_ID } from "./DayNightToggle";
+import { STARS_ID } from "@/content/journey";
+import { DayNightToggle } from "./DayNightToggle";
 
 const DAYLIGHT = { name: "Jump to the night sky" };
 const NIGHT = { name: "Back to daylight" };

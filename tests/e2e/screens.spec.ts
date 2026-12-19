@@ -27,7 +27,9 @@ for (const route of ROUTES) {
       await waitForReady(page);
       await page.screenshot({
         path: `screenshots/phase-${PHASE}/${route.name}-${testInfo.project.name}-${reducedMotion}.png`,
-        fullPage: true,
+        // The home page is its first screen only: a full-page capture stretches the Journey's
+        // screen-tall levels. journey-screens.spec.ts photographs each level where it is scrolled to.
+        fullPage: route.path !== "/",
       });
     });
   }

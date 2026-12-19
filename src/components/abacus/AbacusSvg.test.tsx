@@ -11,10 +11,16 @@ afterEach(cleanup);
 const BEADS: BeadRef[] = [{ kind: "upper" }, ...LOWER_BEAD_INDEXES.map((index) => ({ kind: "lower" as const, index }))];
 const AT_REST: RodState = { upper: false, lower: 0 };
 
-function draw(rodCount: number, activeRod?: number) {
-  const { container } = render(<AbacusSvg id="test" rodCount={rodCount} activeRod={activeRod} />);
+function draw(rodCount: number, activeRod?: number, unitRod?: number) {
+  const { container } = render(<AbacusSvg id="test" rodCount={rodCount} activeRod={activeRod} unitRod={unitRod} />);
   const svg = container.querySelector("svg")!;
   return { svg, beads: [...svg.querySelectorAll<SVGUseElement>("use[data-bead]")] };
+}
+
+/** The rods whose beam has a unit mark, read from where the marks are drawn. */
+function markedRods(svg: SVGSVGElement, rodCount: number): number[] {
+  const xs = [...svg.querySelectorAll("circle")].map((mark) => attr(mark, "cx"));
+  return Array.from({ length: rodCount }, (_, rod) => rod).filter((rod) => xs.some((x) => Math.abs(x - rodCentreX(rod, rodCount)) < 1e-3));
 }
 
 const attr = (element: Element, name: string) => Number(element.getAttribute(name));
@@ -70,6 +76,21 @@ describe("AbacusSvg", () => {
     const { beads } = draw(9, 6);
 
     expect(beads[6 * BEADS.length].getAttribute("class")).toContain("fill-red");
+  });
+
+  it("marks the units rod and every third rod from it, the rightmost rod by default", () => {
+    expect(markedRods(draw(9).svg, 9)).toEqual([2, 5, 8]);
+    expect(markedRods(draw(5).svg, 5)).toEqual([1, 4]);
+  });
+
+  it("marks a chosen units rod, for decimals (the Journey's 10.25 has its units on rod 2)", () => {
+    expect(markedRods(draw(5, undefined, 2).svg, 5)).toEqual([2]);
+  });
+
+  it("draws the hero's abacus exactly as before when no units rod is given", () => {
+    for (const rodCount of [5, 9]) {
+      expect(draw(rodCount).svg.outerHTML).toBe(draw(rodCount, undefined, rodCount - 1).svg.outerHTML);
+    }
   });
 
   it("frames the rods inside a viewBox centred on the abacus", () => {

@@ -10,6 +10,8 @@ interface AbacusSvgProps {
   id: string;
   /** The rod whose upper bead is the red one (DESIGN.md §5). The units rod by default. */
   activeRod?: number;
+  /** The units rod, where the unit marks count from: the rightmost unless decimals sit to its right (D5). */
+  unitRod?: number;
   className?: string;
 }
 
@@ -44,7 +46,7 @@ function framePath(rodCount: number): string {
  * drawing it again; with none set, it shows 0. Decorative: the readout beside it says the value.
  * A server component; y points down here, so world y is negated.
  */
-export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, className }: AbacusSvgProps) {
+export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, unitRod = rodCount - 1, className }: AbacusSvgProps) {
   const g = abacusGeometry(rodCount);
   const view = abacusView(rodCount);
   const panel = backPanel(rodCount);
@@ -99,7 +101,7 @@ export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, className }:
         className="fill-navy-800"
       />
       {rodIndexes.map((index) =>
-        hasUnitMark(index, rodCount) ? (
+        hasUnitMark(index, rodCount, unitRod) ? (
           <circle
             key={index}
             cx={r(rodCentreX(index, rodCount))}
@@ -110,10 +112,10 @@ export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, className }:
         ) : null,
       )}
 
-      {rodIndexes.map((rodIndex) =>
-        BEADS_ON_A_ROD.map((ref, beadIndex) => {
-          const red = ref.kind === "upper" && rodIndex === activeRod;
-          return (
+      {/* Every bead inherits the gold, said once (the home page draws eight abaci); the red one's class wins over it. */}
+      <g fill={`url(#${gold})`}>
+        {rodIndexes.map((rodIndex) =>
+          BEADS_ON_A_ROD.map((ref, beadIndex) => (
             <use
               key={`${rodIndex}-${beadIndex}`}
               data-bead
@@ -121,12 +123,11 @@ export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, className }:
               x={r(rodCentreX(rodIndex, rodCount))}
               y={r(-beadCentreY(AT_REST, ref))}
               style={{ transform: beadTransform(rodCount - 1 - rodIndex, ref) }}
-              fill={red ? undefined : `url(#${gold})`}
-              className={red ? "fill-red" : undefined}
+              className={ref.kind === "upper" && rodIndex === activeRod ? "fill-red" : undefined}
             />
-          );
-        }),
-      )}
+          )),
+        )}
+      </g>
     </svg>
   );
 }

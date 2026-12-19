@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { fitScale, PHONE_RODS, WIDE_RODS } from "../../src/lib/abacus/framing";
 import { beadCentreY, rodCentreX } from "../../src/lib/abacus/layout";
 import { LOWER_BEAD_INDEXES, rodsToNumber, type BeadRef, type RodState } from "../../src/lib/abacus/model";
@@ -48,13 +48,19 @@ const BEADS_ON_A_ROD: readonly BeadRef[] = [{ kind: "upper" }, ...LOWER_BEAD_IND
 const AT_REST: RodState = { upper: false, lower: 0 };
 const ALL_COUNTING: RodState = { upper: true, lower: 4 };
 
-/**
- * The number the visible SVG abacus shows, read from where its beads are drawn: each bead's centre,
- * in the drawing's own units (y down), is nearer where layout.ts puts it at rest or counting.
- * While beads glide, this reads whatever they are nearest; poll it for the number they settle on.
- */
+/** The number the hero's visible SVG abacus shows (see abacusDrawingValue). */
 export async function svgAbacusValue(page: Page): Promise<number> {
-  const svg = page.locator(`${STAGE} [data-stage-visual="svg"] svg:visible`);
+  return abacusDrawingValue(page.locator(`${STAGE} [data-stage-visual="svg"] svg:visible`));
+}
+
+/**
+ * The number an SVG abacus drawing shows (AbacusSvg: the hero's, or a Journey level's), read from
+ * where its beads are drawn: each bead's centre, in the drawing's own units (y down), is nearer where
+ * layout.ts puts it at rest or counting. The rods read as one whole number, whatever the unit rod:
+ * 10.25 on a unit rod with two rods to its right reads 1025. While beads glide, this reads whatever
+ * they are nearest; poll it for the number they settle on.
+ */
+export async function abacusDrawingValue(svg: Locator): Promise<number> {
   const centres = await svg.evaluate((drawing: SVGSVGElement) => {
     const toDrawing = drawing.getScreenCTM()?.inverse();
     if (!toDrawing) throw new Error("The SVG abacus is not rendered");

@@ -1,8 +1,16 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { gsap } from "./gsap";
+import * as shared from "./gsap";
 import { DURATION, GSAP_EASE, SCRUB_EASE } from "./tokens";
 
+const { gsap } = shared;
+
 describe("GSAP brand setup", () => {
+  it("leaves SplitText to the scenes that use it (D9): every page loads this module before `load`", () => {
+    expect(Object.keys(shared)).not.toContain("SplitText");
+    expect(readFileSync(new URL("./gsap.ts", import.meta.url), "utf8")).not.toMatch(/from "gsap\/SplitText"/);
+  });
+
   it.each(Object.values(GSAP_EASE))("registers the %s ease from 0 to 1", (name) => {
     const ease = gsap.parseEase(name);
     expect(ease(0)).toBeCloseTo(0, 5);

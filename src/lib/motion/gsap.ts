@@ -1,15 +1,18 @@
 /**
  * The one place GSAP is configured. Import gsap and its plugins from here, never from "gsap"
  * directly, so the plugins and brand eases are always registered.
+ *
+ * Every page loads this module before `load`, so it holds only what the whole site uses. A plugin
+ * only one scene needs (SplitText, say) is imported and registered by that scene's own lazy chunk
+ * (DESIGN.md §6, docs/PLAN.md D9).
  */
 import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SplitText } from "gsap/SplitText";
 import { DURATION, EASE, GSAP_EASE } from "./tokens";
 
-gsap.registerPlugin(CustomEase, ScrollTrigger, SplitText, useGSAP);
+gsap.registerPlugin(CustomEase, ScrollTrigger, useGSAP);
 
 for (const key of Object.keys(GSAP_EASE) as Array<keyof typeof GSAP_EASE>) {
   CustomEase.create(GSAP_EASE[key], EASE[key].join(","));
@@ -24,4 +27,4 @@ for (const key of Object.keys(GSAP_EASE) as Array<keyof typeof GSAP_EASE>) {
  */
 gsap.defaults({ duration: DURATION.slow });
 
-export { gsap, ScrollTrigger, SplitText, useGSAP };
+export { gsap, ScrollTrigger, useGSAP };

@@ -18,8 +18,9 @@ export const FRAME_CORNER_RADIUS = 0.2;
 /** Soroban unit marks: a dot on the beam every third rod, counting from the units rod. */
 export const UNIT_MARK = { every: 3, radius: 0.05 } as const;
 
-export function hasUnitMark(rodIndex: number, rodCount: number): boolean {
-  return (rodCount - 1 - rodIndex) % UNIT_MARK.every === 0;
+/** The units rod is the rightmost unless decimals sit to its right (decimal.ts, D5). */
+export function hasUnitMark(rodIndex: number, rodCount: number, unitRod = rodCount - 1): boolean {
+  return Math.abs(unitRod - rodIndex) % UNIT_MARK.every === 0;
 }
 
 /** The box every drawing of the abacus shows, in world units, centred on the origin (y up). */

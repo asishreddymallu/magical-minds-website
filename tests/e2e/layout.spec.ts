@@ -268,7 +268,7 @@ test.describe("day/night toggle", () => {
     }
   });
 
-  test("does nothing while the page has no #stars section", async ({ page }) => {
+  test("jumps to the Stars level, its sky filling the screen, and shows the moon", async ({ page }) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
@@ -276,31 +276,24 @@ test.describe("day/night toggle", () => {
     await waitForReady(page);
 
     await page.getByRole("button", { name: "Jump to the night sky" }).click();
-    await page.waitForTimeout(1300);
-
-    expect(await scrollY(page)).toBe(0);
-    await expect(page.getByRole("button", { name: "Jump to the night sky" })).toBeVisible();
+    // The level's own top, not 6rem below it: its scroll margin cancels the page's scroll padding.
+    const starsTop = () => page.locator("#stars").evaluate((stars) => Math.abs(stars.getBoundingClientRect().top));
+    await expect.poll(starsTop, { timeout: 5000 }).toBeLessThan(1);
+    await expect(page.getByRole("button", { name: "Back to daylight" })).toBeVisible();
+    const heading = page.locator("#stars").getByRole("heading", { level: 3, name: "Stars" });
+    await expect(heading).toBeInViewport();
+    const navbar = (await page.getByRole("banner").boundingBox())!;
+    expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(navbar.y + navbar.height);
     expect(problems).toEqual([]);
   });
 
-  test("jumps to #stars, then back to the top", async ({ page }) => {
+  test("goes back to the top from the night sky", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    // Phase 5 renders the real section; until then a stand-in proves the jump and the icon swap.
-    await page.evaluate(() => {
-      const stars = document.createElement("section");
-      stars.id = "stars";
-      stars.style.cssText = "height:100vh;margin-top:3000px";
-      document.querySelector("main")!.append(stars);
-    });
-    // Lenis re-measures the page height a moment after it changes (its resize is debounced).
-    await page.waitForTimeout(600);
 
     await page.getByRole("button", { name: "Jump to the night sky" }).click();
-    await expect.poll(() => scrollY(page), { timeout: 5000 }).toBeGreaterThan(2500);
-
     const back = page.getByRole("button", { name: "Back to daylight" });
-    await expect(back).toBeVisible();
+    await expect(back).toBeVisible({ timeout: 5000 });
     await back.click();
     await expect.poll(() => scrollY(page), { timeout: 5000 }).toBeLessThan(5);
     await expect(page.getByRole("button", { name: "Jump to the night sky" })).toBeVisible();
