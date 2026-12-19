@@ -25,6 +25,11 @@ export default defineConfig({
       use: { ...devices["Pixel 7"], viewport: { width: 375, height: 812 } },
     },
     {
+      // Tablet landscape: the first width that gets the desktop navbar, and its tightest fit.
+      name: "tablet-1024",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 } },
+    },
+    {
       name: "desktop-1440",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },

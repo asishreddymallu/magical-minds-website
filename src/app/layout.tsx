@@ -3,6 +3,7 @@ import { Nunito_Sans, Outfit } from "next/font/google";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 import { Navbar } from "@/components/layout/Navbar";
+import { SkipLink } from "@/components/layout/SkipLink";
 import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
 import { AppProviders } from "@/components/providers/AppProviders";
 import { SITE_NAME } from "@/content/site";
@@ -40,6 +41,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${outfit.variable} ${nunitoSans.variable} antialiased`}>
       <body className="min-h-svh">
         <AppProviders>
+          {/* First in the DOM, so it is the first Tab stop on every page. */}
+          <SkipLink />
           <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
           {children}
           <WhatsAppButton />

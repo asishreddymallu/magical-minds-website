@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { MotionCheck } from "@/components/dev/MotionCheck";
+import { Main } from "@/components/layout/Main";
 import { publicEnv } from "@/lib/env/public-env";
 
 /*
@@ -35,7 +36,7 @@ const swatchStyle = (token: string) => ({ backgroundColor: `var(--color-${token}
 
 export default function FoundationsPreview() {
   return (
-    <main>
+    <Main>
       <section className="page-container py-24 md:py-32">
         <Image src="/brand/logo.png" alt="Magical Minds Abacus Academy" width={96} height={96} preload />
         <p className="mt-8 text-small font-bold tracking-wide text-navy-500 uppercase">
@@ -138,6 +139,6 @@ export default function FoundationsPreview() {
           </div>
         </div>
       </section>
-    </main>
+    </Main>
   );
 }

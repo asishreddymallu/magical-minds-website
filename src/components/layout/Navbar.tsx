@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from "react";
+import { useRef, useSyncExternalStore, ViewTransition } from "react";
 import { NAV_LINKS } from "@/content/site";
 import { isLowEndDevice, readDeviceSignals, type NavigatorSignals } from "@/lib/device/is-low-end";
 import { DayNightToggle } from "./DayNightToggle";
@@ -10,6 +10,7 @@ import { Logo } from "./Logo";
 import { useMenuState } from "./menu-state";
 import { MobileMenu } from "./MobileMenu";
 import { NavLinks } from "./NavLinks";
+import { useNavbarScrollState } from "./use-navbar-scroll-state";
 
 /** The pill appears once the page has scrolled this far (px). The sentinel below is this tall. */
 const SCROLL_THRESHOLD_PX = 24;
@@ -50,18 +51,8 @@ export function Navbar({ portalUrl }: NavbarProps) {
   const pathname = usePathname();
   const { open, setOpen } = useMenuState();
   const glass = useGlassAllowed();
-  const [scrolled, setScrolled] = useState(false);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const { scrolled, sentinelRef } = useNavbarScrollState();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-
-  // An observer on a sentinel at the top of the page: no scroll listener, so no work per frame.
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry.isIntersecting));
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <>
@@ -81,10 +72,16 @@ export function Navbar({ portalUrl }: NavbarProps) {
           data-glass={glass ? "on" : "off"}
           className="fixed inset-x-0 top-0 z-50 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] md:pr-[max(1.5rem,env(safe-area-inset-right))] md:pl-[max(1.5rem,env(safe-area-inset-left))]"
         >
-          <div className="relative mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto] items-center gap-2 rounded-full pr-1.5 pl-3 lg:grid-cols-[1fr_auto_1fr] lg:pl-4">
+          {/*
+            lg (1024-1279px) is the tight fit: the logo and the right-hand cluster size themselves and the
+            links take the space between, so nothing can be squeezed out of the pill. From xl there is room
+            to centre the links exactly.
+          */}
+          <div className="relative mx-auto grid h-16 max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-full pr-1.5 pl-3 sm:gap-2 lg:grid-cols-[auto_1fr_auto] lg:pl-4 xl:grid-cols-[1fr_auto_1fr]">
             <span aria-hidden="true" className="navbar-glass absolute inset-0 -z-10 rounded-full" />
-            <Logo preload className="justify-self-start" />
-            <NavLinks links={NAV_LINKS} pathname={pathname} className="hidden lg:block" />
+            {/* The tagline is the first thing to give way when the room is tight (lg only). */}
+            <Logo preload className="min-w-0 justify-self-start" taglineClassName="lg:max-xl:hidden" />
+            <NavLinks links={NAV_LINKS} pathname={pathname} className="hidden lg:block lg:justify-self-center" />
             <div className="flex items-center justify-end gap-1">
               {pathname === "/" && <DayNightToggle />}
               {/* Wrapped, not classed: the button's own `inline-flex` would beat a `hidden` on it. */}

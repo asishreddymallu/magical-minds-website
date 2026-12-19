@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { NewTabHint } from "@/components/ui/NewTabHint";
 import { WHATSAPP } from "@/content/site";
 import { DURATION, SPRING } from "@/lib/motion/tokens";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -116,8 +117,9 @@ export function WhatsAppButton() {
           className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex h-14 min-w-14 items-center justify-center gap-2 rounded-full border-2 border-navy-800 bg-gold px-3.5 font-bold text-navy-950 shadow-soft ui-transition hover:bg-gold-soft md:px-5"
         >
           <ChatIcon />
-          {/* Icon only on phones; the link's name is still this text. */}
+          {/* Icon only on phones; the link's name is still this text, plus the new-tab hint. */}
           <span className="sr-only md:not-sr-only">Chat on WhatsApp</span>
+          <NewTabHint />
         </motion.a>
       )}
     </AnimatePresence>

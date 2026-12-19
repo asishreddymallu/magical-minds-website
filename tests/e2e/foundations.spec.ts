@@ -98,21 +98,61 @@ test.describe("design foundations", () => {
 });
 
 test.describe("focus rings", () => {
-  test("show the right colour the instant a control gets keyboard focus", async ({ page }) => {
+  /** More than the longest page-top-to-footer Tab order here; a safety stop, not a target. */
+  const MAX_TABS = 80;
+  const REGION_ORDER = ["skip link", "header", "main", "footer"];
+
+  interface TabStop {
+    name: string;
+    region: string;
+    ringColour: string;
+    ringStyle: string;
+    onDarkSurface: boolean;
+  }
+
+  const currentStop = (page: import("@playwright/test").Page): Promise<TabStop> =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      const style = getComputedStyle(element);
+      const region = element.matches('a[href="#main"]')
+        ? "skip link"
+        : (["header", "main", "footer"].find((tag) => element.closest(tag)) ?? "elsewhere");
+      return {
+        name: (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
+        region,
+        ringColour: style.outlineColor,
+        ringStyle: style.outlineStyle,
+        onDarkSurface: element.closest('[data-surface="dark"]') !== null,
+      };
+    });
+
+  test("follow the real Tab order from the top, with the right colour the instant focus lands", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    const ringColour = () =>
-      page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineColor);
 
-    // Sampled straight after focusing: a transitioned outline would still read the old colour.
-    // One Tab puts the page in keyboard mode (so :focus-visible applies); the navbar now owns the
-    // first Tab stops, so the controls under test are focused explicitly.
-    await page.keyboard.press("Tab");
-    await page.locator("main a").first().focus();
-    expect(await ringColour()).toBe(NAVY_500);
+    // Real key presses from the very top of the page, until focus reaches the footer. Each stop is
+    // sampled straight after it lands: a transitioned outline would still read the old colour.
+    const stops: TabStop[] = [];
+    while (stops.length < MAX_TABS && !stops.some((stop) => stop.region === "footer")) {
+      await page.keyboard.press("Tab");
+      stops.push(await currentStop(page));
+    }
 
-    await page.locator('[data-surface="dark"] a').first().focus();
-    expect(await ringColour()).toBe(GOLD);
+    expect(stops[0]).toMatchObject({ name: "Skip to content", region: "skip link" });
+    expect(stops[1]).toMatchObject({ region: "header" });
+    expect(stops[1].name).toMatch(/Magical Minds/);
+
+    const regionRanks = stops.map((stop) => REGION_ORDER.indexOf(stop.region));
+    expect(regionRanks, `regions: ${stops.map((stop) => stop.region).join(", ")}`).not.toContain(-1);
+    expect(regionRanks).toEqual([...regionRanks].sort((a, b) => a - b));
+    // Not vacuous: the walk went through the header, the page and the footer.
+    expect(new Set(stops.map((stop) => stop.region))).toEqual(new Set(REGION_ORDER));
+    expect(stops.some((stop) => stop.onDarkSurface)).toBe(true);
+
+    for (const stop of stops) {
+      expect(stop.ringStyle, stop.name).toBe("solid");
+      expect(stop.ringColour, stop.name).toBe(stop.onDarkSurface ? GOLD : NAVY_500);
+    }
   });
 });
 

@@ -11,6 +11,7 @@ import { isActivePath } from "@/lib/links";
 import { DURATION } from "@/lib/motion/tokens";
 import { LoginButton } from "./LoginButton";
 import { Logo } from "./Logo";
+import { MobileMenuContact } from "./MobileMenuContact";
 import { useSheetBehaviour } from "./use-sheet-behaviour";
 
 interface MobileMenuProps {
@@ -43,8 +44,9 @@ function CloseIcon() {
 }
 
 /**
- * The phone menu: a full-screen navy sheet (a modal dialog) with 52px tap targets and the Login
- * button inside. Focus, Escape, scroll lock and the inert page behind it live in useSheetBehaviour.
+ * The phone menu: a full-screen navy sheet (a modal dialog) with 52px tap targets, the Login button
+ * and a contact block at the bottom. Focus, Escape, scroll lock and the inert page behind it live
+ * in useSheetBehaviour.
  */
 export function MobileMenu({ open, onClose, links, pathname, portalUrl, returnFocusRef }: MobileMenuProps) {
   const isClient = useIsClient();
@@ -73,11 +75,6 @@ export function MobileMenu({ open, onClose, links, pathname, portalUrl, returnFo
           exit={{ opacity: 0, y: -8, transition: { duration: DURATION.fast } }}
           className="fixed inset-0 z-60 flex flex-col overflow-y-auto overscroll-contain bg-navy-950 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]"
         >
-          {/* Down in the empty space below Login: beside the links it reads as a second "you are here" marker. */}
-          <Star className="pointer-events-none absolute right-8 bottom-[28%] size-6 opacity-70" />
-          <Star variant="red" className="pointer-events-none absolute right-24 bottom-40 size-3" />
-          <Star className="pointer-events-none absolute bottom-24 left-10 size-4 opacity-50" />
-
           <div className="flex h-16 shrink-0 items-center justify-between">
             <Logo tone="dark" onClick={onClose} className="min-h-13" />
             <button
@@ -122,6 +119,8 @@ export function MobileMenu({ open, onClose, links, pathname, portalUrl, returnFo
           <div className="mt-8 px-3">
             <LoginButton href={portalUrl} tone="dark" className="w-full" />
           </div>
+
+          <MobileMenuContact />
         </motion.div>
       )}
     </AnimatePresence>,

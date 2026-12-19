@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pixelAt, waitForReady } from "./helpers";
 
 /** Review screenshots land in screenshots/phase-<PHASE>/ (gitignored), named per viewport project. */
@@ -20,6 +20,18 @@ const ROUTE_HEADINGS = [
   ["/contact", /Say hello/],
 ] as const;
 const NAV_LABELS = ["Home", "About", "Programs", "Competitions", "Gallery", "Contact"];
+/** The desktop navbar starts at 1024px (Tailwind `lg`); the roomy layout, with the tagline, at 1280px (`xl`). */
+const DESKTOP_NAVBAR_WIDTHS = [1024, 1100, 1279, 1280, 1440] as const;
+const ROOMY_NAVBAR_WIDTH = 1280;
+/** Phone widths from the smallest still on sale (320) to the project's own (375). */
+const PHONE_WIDTHS = [320, 360, 375] as const;
+/** A phone's system text size turned up to about 1.5x: the two sizes the logo's lines use. */
+const LARGE_TEXT_STYLE = ":root { --text-body: 1.59375rem; --text-small: 1.3125rem; }";
+/** Wider than a single line of the wordmark (about 21px) would ever be. */
+const ONE_LINE_MAX_PX = 30;
+/** A path no page answers, so Next.js serves its not-found page. */
+const MISSING_PAGE = "/this-page-does-not-exist";
+const NEW_TAB_NAME = /opens in a new tab/;
 
 const portalUrl = (): string => {
   const url = process.env.NEXT_PUBLIC_PORTAL_URL;
@@ -31,11 +43,64 @@ const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
 const desktopNav = (page: Page) => page.getByRole("banner").getByRole("navigation", { name: "Main" });
 
+const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
+
+/** The desktop navbar at the current width: everything sits inside the pill, in order, on one line. */
+async function expectNavbarFits(page: Page, width: number) {
+  const banner = page.getByRole("banner");
+  const pill = await boxOf(banner.locator(".navbar-glass"));
+  const logo = await boxOf(banner.getByRole("link", { name: /Magical Minds/ }));
+  const links = await boxOf(desktopNav(page));
+  const toggle = await boxOf(banner.getByRole("button", { name: /night sky|daylight/ }));
+  const login = await boxOf(banner.getByRole("link", { name: "Login" }));
+  const wordmark = await boxOf(banner.getByText("Magical Minds", { exact: true }));
+
+  const parts = { logo, links, toggle, login };
+  for (const [name, box] of Object.entries(parts)) {
+    expect(box.x, `${name} left edge at ${width}px`).toBeGreaterThanOrEqual(pill.x - 0.5);
+    expect(box.x + box.width, `${name} right edge at ${width}px`).toBeLessThanOrEqual(pill.x + pill.width + 0.5);
+    expect(box.y, `${name} top edge at ${width}px`).toBeGreaterThanOrEqual(pill.y - 0.5);
+    expect(box.y + box.height, `${name} bottom edge at ${width}px`).toBeLessThanOrEqual(pill.y + pill.height + 0.5);
+  }
+  expect(wordmark.height, `the wordmark wraps at ${width}px`).toBeLessThan(ONE_LINE_MAX_PX);
+  expect(logo.x + logo.width, `logo meets the links at ${width}px`).toBeLessThanOrEqual(links.x + 0.5);
+  expect(links.x + links.width, `links meet the toggle at ${width}px`).toBeLessThanOrEqual(toggle.x + 0.5);
+  expect(toggle.x + toggle.width, `toggle meets Login at ${width}px`).toBeLessThanOrEqual(login.x + 0.5);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, `the page scrolls sideways at ${width}px`).toBeLessThanOrEqual(0);
+}
+
 async function openMenu(page: Page) {
   await page.getByRole("button", { name: "Open menu" }).click();
   const dialog = page.getByRole("dialog", { name: "Main menu" });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** The menu's contact block: every channel is there, reachable, with a tap target big enough, below Login. */
+async function expectContactBlock(dialog: Locator) {
+  const contact = dialog.locator("[data-menu-contact]");
+  await expect(contact.getByRole("heading", { name: "Say hello" })).toBeVisible();
+  await expect(contact.locator('a[href^="tel:"]')).toBeVisible();
+  await expect(contact.locator('a[href^="mailto:"]')).toBeVisible();
+  await expect(contact.getByRole("link", { name: /WhatsApp/ })).toHaveAccessibleName(NEW_TAB_NAME);
+  await expect(contact.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=/);
+  for (const social of ["Instagram", "Facebook", "YouTube"]) {
+    const link = contact.getByRole("link", { name: new RegExp(social) });
+    await expect(link).toHaveAccessibleName(NEW_TAB_NAME);
+    await expect(link).toHaveAttribute("target", "_blank");
+  }
+
+  for (const link of await contact.getByRole("link").all()) {
+    const box = await boxOf(link);
+    const name = (await link.getAttribute("href")) ?? "link";
+    expect(box.height, `${name} is tall enough to tap`).toBeGreaterThanOrEqual(MENU_TAP_TARGET_PX - 0.5);
+    expect(box.width, `${name} is wide enough to tap`).toBeGreaterThanOrEqual(MENU_TAP_TARGET_PX - 0.5);
+  }
+
+  const login = await boxOf(dialog.getByRole("link", { name: "Login" }));
+  expect((await boxOf(contact)).y, "the block sits below Login").toBeGreaterThanOrEqual(login.y + login.height);
 }
 
 /** Goes to a page the way a visitor does: the navbar link on desktop, the menu sheet on a phone. */
@@ -60,6 +125,63 @@ test.describe("navbar", () => {
     await expect(banner.getByRole("link", { name: "Login" })).toHaveAttribute("href", portalUrl());
     await expect(banner.getByRole("button", { name: "Open menu" })).toBeHidden();
   });
+
+  for (const width of DESKTOP_NAVBAR_WIDTHS) {
+    test(`fits the logo, links, toggle and Login in the pill at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "tablet-1024", "One project walks every width; the others have their own.");
+      await page.setViewportSize({ width, height: 768 });
+      await page.goto("/");
+      await waitForReady(page);
+
+      await expectNavbarFits(page, width);
+      // The tagline is the first thing to go when the room is tight.
+      const tagline = page.getByRole("banner").getByText("Abacus Academy", { exact: true });
+      if (width >= ROOMY_NAVBAR_WIDTH) await expect(tagline).toBeVisible();
+      else await expect(tagline).toBeHidden();
+    });
+  }
+
+  test("fits at the width of the project it runs in (1024px tablet, 1440px desktop)", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Phones use the menu sheet.");
+    await page.goto("/");
+    await waitForReady(page);
+
+    await expectNavbarFits(page, page.viewportSize()!.width);
+  });
+
+  for (const width of PHONE_WIDTHS) {
+    test(`keeps the logo on one line and the menu button inside the pill at ${width}px`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "Phones only.");
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/");
+      await waitForReady(page);
+      const banner = page.getByRole("banner");
+
+      const pill = await boxOf(banner.locator(".navbar-glass"));
+      const menu = await boxOf(banner.getByRole("button", { name: "Open menu" }));
+      const wordmark = await boxOf(banner.getByText("Magical Minds", { exact: true }));
+      expect(wordmark.height, `the wordmark wraps at ${width}px`).toBeLessThan(ONE_LINE_MAX_PX);
+      expect(menu.x + menu.width, "the menu button keeps its padding inside the pill").toBeLessThanOrEqual(
+        pill.x + pill.width - 4,
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  for (const width of [320, 360] as const) {
+    test(`keeps the Open menu button on screen with large phone text at ${width}px`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "Phones only.");
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/");
+      await waitForReady(page);
+      await page.addStyleTag({ content: LARGE_TEXT_STYLE });
+
+      // The logo may wrap or crowd the toggle, but the only way to the other pages must stay on screen.
+      const menu = await boxOf(page.getByRole("banner").getByRole("button", { name: "Open menu" }));
+      expect(menu.x + menu.width, "the menu button is pushed off the right edge").toBeLessThanOrEqual(width);
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+    });
+  }
 
   test("marks the current page for assistive tech and moves the underline there", async ({ page, isMobile }) => {
     test.skip(isMobile, "The desktop links are hidden on phones.");
@@ -210,6 +332,30 @@ test.describe("mobile menu", () => {
     await page.screenshot({ path: shot("mobile-menu-open", testInfo.project.name) });
   });
 
+  test("fills the empty bottom with phone, WhatsApp, email and social links, above the safe area", async ({ page }) => {
+    const dialog = await openMenu(page);
+    await page.waitForTimeout(800); // the staggered entrance
+    await expectContactBlock(dialog);
+
+    const contact = await boxOf(dialog.locator("[data-menu-contact]"));
+    const gapBelow = page.viewportSize()!.height - (contact.y + contact.height);
+    expect(gapBelow, "clear of the bottom safe-area padding").toBeGreaterThanOrEqual(31.5);
+    expect(gapBelow, "the block fills the bottom, it does not float mid-sheet").toBeLessThanOrEqual(64);
+    // Everything fits on a standard phone without scrolling the sheet.
+    expect(await dialog.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBeLessThanOrEqual(0);
+  });
+
+  for (const width of PHONE_WIDTHS) {
+    test(`keeps the whole contact block inside the sheet at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      const dialog = await openMenu(page);
+      await page.waitForTimeout(800); // the staggered entrance
+      await expectContactBlock(dialog);
+
+      expect(await dialog.evaluate((sheet) => sheet.scrollWidth - sheet.clientWidth), "scrolls sideways").toBeLessThanOrEqual(0);
+    });
+  }
+
   test("locks page scroll and hides the page behind it", async ({ page }) => {
     await openMenu(page);
 
@@ -262,6 +408,22 @@ test.describe("mobile menu", () => {
   });
 });
 
+test.describe("mobile menu at the widest width that uses it", () => {
+  // From 1024px the desktop navbar takes over, so the sheet's widest width is 1023px.
+  test("opens at 1023px with the contact block in reach", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "tablet-1024", "The tablet project covers the edge below the desktop navbar.");
+    await page.setViewportSize({ width: 1023, height: 768 });
+    await page.goto("/");
+    await waitForReady(page);
+
+    await expect(desktopNav(page)).toBeHidden();
+    const dialog = await openMenu(page);
+    await page.waitForTimeout(800); // the staggered entrance
+    await expectContactBlock(dialog);
+    await page.screenshot({ path: shot("mobile-menu-open-1023", testInfo.project.name) });
+  });
+});
+
 test.describe("floating WhatsApp button", () => {
   test("opens a pre-filled WhatsApp chat in a new tab", async ({ page }) => {
     await page.goto("/");
@@ -269,7 +431,8 @@ test.describe("floating WhatsApp button", () => {
     const button = page.locator(WHATSAPP_BUTTON);
 
     await expect(button).toBeVisible();
-    await expect(button).toHaveAccessibleName(/WhatsApp/);
+    // The name tells a screen-reader user where the link goes and that it leaves the site.
+    await expect(button).toHaveAccessibleName(/WhatsApp.*opens in a new tab/);
     await expect(button).toHaveAttribute("target", "_blank");
     await expect(button).toHaveAttribute("rel", /noopener/);
     const link = new URL((await button.getAttribute("href")) as string);
@@ -384,9 +547,104 @@ test.describe("footer", () => {
       expect(box?.height, await link.innerText()).toBeGreaterThanOrEqual(FOOTER_TAP_TARGET_PX - 0.5);
     }
 
-    await footer.scrollIntoViewIfNeeded();
-    await footer.screenshot({ path: shot("footer", testInfo.project.name) });
+    // Lenis eases the scroll, so wait for the page to stop moving: a capture taken mid-glide cuts the footer off.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    let previousY = -1;
+    await expect
+      .poll(
+        async () => {
+          const y = await scrollY(page);
+          const settled = y === previousY;
+          previousY = y;
+          return settled;
+        },
+        { intervals: [150] },
+      )
+      .toBe(true);
+    // The fixed navbar can sit over the top of a footer that nearly fills the screen: hide it for this
+    // review capture so the constellation and the demo button are what the picture shows.
+    await footer.screenshot({ path: shot("footer", testInfo.project.name), style: "header { visibility: hidden !important; }" });
   });
+
+  test("has a 'Book a free demo' button, gold on navy, above the link columns", async ({ page }) => {
+    await page.goto("/about");
+    await waitForReady(page);
+    const footer = page.getByRole("contentinfo");
+    const demo = footer.getByRole("link", { name: "Book a free demo" });
+
+    await expect(demo).toHaveAttribute("href", "/contact");
+    await expect(demo).toHaveCSS("background-color", "rgb(255, 210, 63)");
+    await expect(demo).toHaveCSS("color", "rgb(7, 11, 61)");
+    const demoBox = await boxOf(demo);
+    const columnsTop = (await boxOf(footer.getByRole("heading", { name: "Quick links" }))).y;
+    expect(demoBox.y + demoBox.height, "the button ends above the first column heading").toBeLessThanOrEqual(columnsTop);
+  });
+
+  test("keeps one small constellation in the top-right corner, clear of all text", async ({ page }) => {
+    await page.goto("/about");
+    await waitForReady(page);
+    const footer = page.getByRole("contentinfo");
+    const stars = footer.locator("[data-constellation] svg");
+
+    // Three stars, and no other decoration anywhere in the footer.
+    await expect(stars).toHaveCount(3);
+    await expect(footer.locator("svg")).toHaveCount(3);
+    await expect(footer.locator("[data-constellation] svg.fill-red")).toHaveCount(1);
+
+    const footerBox = await boxOf(footer);
+    const starBoxes = await Promise.all((await stars.all()).map(boxOf));
+    for (const star of starBoxes) {
+      expect(star.x + star.width / 2, "in the right-hand third").toBeGreaterThan(footerBox.x + footerBox.width * 0.66);
+      expect(star.y + star.height, "in the top padding").toBeLessThan(footerBox.y + 100);
+    }
+
+    // None of the three touches any piece of text, wherever the layout has put it.
+    const text = await footer.locator("a, p, h2, li, button").evaluateAll((elements) =>
+      elements
+        .filter((element) => element.textContent?.trim())
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.textContent!.trim().slice(0, 30), x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom };
+        }),
+    );
+    for (const star of starBoxes) {
+      const hits = text.filter(
+        (item) =>
+          item.x < star.x + star.width && item.right > star.x && item.y < star.y + star.height && item.bottom > star.y,
+      );
+      expect(hits.map((hit) => hit.label)).toEqual([]);
+    }
+  });
+});
+
+test.describe("skip link", () => {
+  for (const path of [...ROUTE_HEADINGS.map(([route]) => route), MISSING_PAGE]) {
+    test(`is the first Tab stop on ${path} and jumps to the main landmark`, async ({ page }) => {
+      await page.goto(path);
+      await waitForReady(page);
+      const skipLink = page.getByRole("link", { name: "Skip to content" });
+      const main = page.locator("main#main");
+
+      await expect(main, "every page has exactly one <main id=main>").toHaveCount(1);
+      // Out of sight until focused, but by a one-pixel clip rather than display:none, which keyboards cannot reach.
+      expect((await boxOf(skipLink)).width).toBeLessThanOrEqual(1);
+
+      await page.keyboard.press("Tab");
+      await expect(skipLink).toBeFocused();
+      await expect(skipLink).toBeInViewport();
+      expect((await boxOf(skipLink)).width).toBeGreaterThan(80);
+
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/#main$/);
+      await expect(main).toBeFocused();
+      // A landmark that took focus from a script is not a control: no focus ring on it.
+      await expect(main).toHaveCSS("outline-style", "none");
+
+      // The next Tab goes into the page, not back through the navbar.
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.closest("header") ?? null)).toBeNull();
+    });
+  }
 });
 
 test.describe("navigation", () => {
@@ -397,6 +655,18 @@ test.describe("navigation", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     });
   }
+
+  test("a page that does not exist gets a friendly 404 with a way home", async ({ page }) => {
+    const response = await page.goto(MISSING_PAGE);
+    await waitForReady(page);
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/can't find that page/i);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("main").getByRole("link", { name: "Back to home" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+  });
 
   test("opens each page at the top and logs no errors on the way round", async ({ page, isMobile }) => {
     const problems: string[] = [];
@@ -472,9 +742,10 @@ test.describe("navigation", () => {
     await desktopNav(page).getByRole("link", { name: "About" }).click();
     await page.waitForFunction(() => (window as Window & { __transitionFrozen?: boolean }).__transitionFrozen);
 
-    // Inside the pill, in the gap between the wordmark and the first link. Navy here means the old
-    // page has covered the navbar (the pill is a light ivory glass).
-    const [red, green, blue] = await pixelAt(page, 340, 44);
+    // Inside the pill, in its left padding, clear of the logo: that spot is empty at every width.
+    // Navy here means the old page has covered the navbar (the pill is a light ivory glass).
+    const pill = await boxOf(page.getByRole("banner").locator(".navbar-glass"));
+    const [red, green, blue] = await pixelAt(page, Math.round(pill.x + 8), Math.round(pill.y + pill.height / 2));
     expect(Math.min(red, green, blue), `pill pixel was rgb(${red}, ${green}, ${blue})`).toBeGreaterThan(120);
   });
 });

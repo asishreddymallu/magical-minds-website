@@ -127,6 +127,14 @@
     outline-offset: 3px;
   }
 
+  /*
+   * <Main> takes focus when the skip link is used. It is a landmark, not a control, so it shows no
+   * ring: the visitor's next Tab goes to the first control inside it. Beats :focus-visible above on specificity.
+   */
+  main[tabindex="-1"]:focus {
+    outline: none;
+  }
+
   ::selection {
     background-color: var(--color-gold);
     color: var(--color-navy-950);

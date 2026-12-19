@@ -23,7 +23,11 @@ function useIsNight(): boolean {
 
     const watch = (stars: Element) => {
       intersections = new IntersectionObserver(
-        ([entry]) => setNight(entry.isIntersecting || entry.boundingClientRect.top < 0),
+        (entries) => {
+          // Entries arrive oldest first and can be batched: only the newest says where the section is now.
+          const latest = entries[entries.length - 1];
+          setNight(latest.isIntersecting || latest.boundingClientRect.top < 0);
+        },
         { rootMargin: "0px 0px -50% 0px" },
       );
       intersections.observe(stars);

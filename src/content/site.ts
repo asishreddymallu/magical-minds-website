@@ -45,14 +45,18 @@ export const WHATSAPP = {
   message: "Hi! I'd like to know about abacus classes for my child.",
 } as const;
 
+/** Picks the icon for a link (see `SocialIcon`). */
+export type SocialNetwork = "instagram" | "facebook" | "youtube";
+
 export interface SocialLink {
   label: string;
   href: string;
+  network: SocialNetwork;
 }
 
 /** PLACEHOLDER: these point at each platform's home page until the real profile URLs arrive. */
 export const SOCIAL_LINKS = [
-  { label: "Instagram", href: "https://www.instagram.com/" },
-  { label: "Facebook", href: "https://www.facebook.com/" },
-  { label: "YouTube", href: "https://www.youtube.com/" },
+  { label: "Instagram", href: "https://www.instagram.com/", network: "instagram" },
+  { label: "Facebook", href: "https://www.facebook.com/", network: "facebook" },
+  { label: "YouTube", href: "https://www.youtube.com/", network: "youtube" },
 ] as const satisfies readonly SocialLink[];

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { NewTabHint } from "@/components/ui/NewTabHint";
 import { Star } from "@/components/ui/Star";
 import { CONTACT, FOOTER_LINKS, SITE_BLURB, SITE_NAME, SOCIAL_LINKS, WHATSAPP } from "@/content/site";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
@@ -15,27 +17,50 @@ function ColumnHeading({ children }: { children: string }) {
   return <h2 className="text-small font-bold tracking-wider text-gold uppercase">{children}</h2>;
 }
 
-function NewTabHint() {
-  return <span className="sr-only"> (opens in a new tab)</span>;
+/**
+ * The footer's one decoration: a small constellation in the top-right corner, three stars of falling
+ * size with the smallest in red. It sits in the footer's top padding, above where the content
+ * starts, so it can never cover text at any width.
+ */
+function Constellation() {
+  return (
+    <div
+      data-constellation
+      aria-hidden="true"
+      className="pointer-events-none absolute top-5 right-6 h-12 w-24 md:right-10"
+    >
+      <Star className="absolute top-5 left-0 size-6 opacity-80" />
+      <Star className="absolute top-0 left-9 size-4 opacity-60" />
+      <Star variant="red" className="absolute top-6 right-1 size-3" />
+    </div>
+  );
 }
 
 /**
- * Navy-950 footer: logo, a short line, quick links, contact and socials.
- * It is a CTA zone, so the floating WhatsApp button hides here (the footer has its own link).
+ * Navy-950 footer: a "Book a free demo" call to action, then the logo, a short line, quick links,
+ * contact and socials. It is a CTA zone, so the floating WhatsApp button hides here (the footer
+ * has its own link).
  */
 export function Footer() {
   return (
     <footer data-surface="dark" data-cta-zone className="relative overflow-hidden bg-navy-950 pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <Star className="pointer-events-none absolute top-10 right-[12%] size-6 opacity-70" />
-      <Star variant="red" className="pointer-events-none absolute top-24 right-[28%] size-3" />
-      {/* Only where the single column has gone: on a phone this spot is right on top of a link.
-          The wrapper hides it because Star's own inline-block would beat a `hidden` class on the svg. */}
-      <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[6%] hidden lg:block">
-        <Star className="size-4 opacity-40" />
-      </span>
+      <Constellation />
 
       <Container>
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="flex flex-col gap-6 border-b border-white/10 pb-12 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-h3">Ready to see the magic?</h2>
+            <p className="mt-2 max-w-md text-navy-200">
+              Book a free demo class and watch your child fall in love with numbers.
+            </p>
+          </div>
+          {/* Goes to the contact page until the booking form (Phase 7) has a place of its own. */}
+          <Button href="/contact" tone="dark" className="self-start md:self-auto">
+            Book a free demo
+          </Button>
+        </div>
+
+        <div className="mt-12 grid gap-12 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
             <Logo tone="dark" />
             <p className="mt-5 max-w-xs text-navy-200">{SITE_BLURB}</p>

@@ -1,3 +1,4 @@
+import { Main } from "@/components/layout/Main";
 import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { Star } from "@/components/ui/Star";
@@ -15,7 +16,7 @@ interface PlaceholderPageProps {
  */
 export function PlaceholderPage({ title, intro }: PlaceholderPageProps) {
   return (
-    <main id="main" className="flex-1">
+    <Main className="flex-1">
       <Container className="pt-36 pb-24 md:pt-44 md:pb-32">
         <Star className="size-8" />
         <h1 className="mt-6 max-w-3xl text-h1">{title}</h1>
@@ -27,6 +28,6 @@ export function PlaceholderPage({ title, intro }: PlaceholderPageProps) {
           </Button>
         </div>
       </Container>
-    </main>
+    </Main>
   );
 }

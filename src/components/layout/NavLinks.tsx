@@ -26,7 +26,8 @@ export function NavLinks({ links, pathname, className }: NavLinksProps) {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "relative inline-flex min-h-12 items-center rounded-full px-4 font-bold ui-transition",
+                  // Tighter padding from 1024 to 1279px, where the six links share the pill with the logo and Login.
+                  "relative inline-flex min-h-12 items-center rounded-full px-3 font-bold ui-transition xl:px-4",
                   active ? "text-navy-800" : "text-navy-800 hover:text-navy-500",
                 )}
               >
@@ -36,7 +37,7 @@ export function NavLinks({ links, pathname, className }: NavLinksProps) {
                     layoutId="nav-active"
                     aria-hidden="true"
                     transition={SPRING}
-                    className="absolute inset-x-4 bottom-1.5 h-0.5 rounded-full bg-navy-800"
+                    className="absolute inset-x-3 bottom-1.5 h-0.5 rounded-full bg-navy-800 xl:inset-x-4"
                   />
                 )}
               </Link>

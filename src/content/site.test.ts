@@ -45,4 +45,8 @@ describe("site content", () => {
       expect(new URL(link.href).protocol).toBe("https:");
     }
   });
+
+  it("names each social network, so an icon can be chosen for it", () => {
+    expect(SOCIAL_LINKS.map((link) => link.network)).toEqual(["instagram", "facebook", "youtube"]);
+  });
 });
