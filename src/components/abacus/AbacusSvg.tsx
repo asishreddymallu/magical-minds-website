@@ -1,8 +1,11 @@
-import { ABACUS_LAYOUT, abacusGeometry, beadCentreY, rodCentreX } from "@/lib/abacus/layout";
-import { LOWER_BEAD_INDEXES, type AbacusState, type BeadRef } from "@/lib/abacus/model";
+import { beadTransform } from "@/lib/abacus/bead-variables";
+import { beadSvgPath } from "@/lib/abacus/bead-shape";
+import { FRAME_CORNER_RADIUS, UNIT_MARK, abacusView, hasUnitMark } from "@/lib/abacus/framing";
+import { ABACUS_LAYOUT, abacusGeometry, backPanel, beadCentreY, rodCentreX } from "@/lib/abacus/layout";
+import { LOWER_BEAD_INDEXES, type BeadRef, type RodState } from "@/lib/abacus/model";
 
 interface AbacusSvgProps {
-  rods: AbacusState;
+  rodCount: number;
   /** Prefix for the ids inside the drawing (gradient, bead shape): unique on the page. */
   id: string;
   /** The rod whose upper bead is the red one (DESIGN.md §5). The units rod by default. */
@@ -14,66 +17,38 @@ const BEADS_ON_A_ROD: readonly BeadRef[] = [
   { kind: "upper" },
   ...LOWER_BEAD_INDEXES.map((index) => ({ kind: "lower" as const, index })),
 ];
-
-/** Room around the frame, in world units, so its rounded corners are not clipped. */
-const PADDING = 0.06;
-const FRAME_RADIUS = 0.2;
-/** A bead is drawn a little shorter than its slot, so neighbours show a hairline gap. */
-const BEAD_GAP = 0.03;
-/** Soroban unit marks: a dot on the beam every third rod, counting from the units rod. */
-const UNIT_MARK_EVERY = 3;
-const UNIT_MARK_RADIUS = 0.05;
+const AT_REST: RodState = { upper: false, lower: 0 };
 
 /** Rounds to 3 decimals: plenty for the drawing, and keeps the inline HTML small. */
 const r = (value: number) => Math.round(value * 1000) / 1000;
 
-/** A bicone seen from the front: a flattened hexagon with softened corners, centred on the origin. */
-function beadPath(): string {
-  const w = ABACUS_LAYOUT.beadWidth / 2;
-  const h = (ABACUS_LAYOUT.beadHeight - BEAD_GAP) / 2;
-  const flat = w * 0.32;
-  const shoulder = w * 0.62;
-  return [
-    `M${r(-w)} 0`,
-    `Q${r(-w * 0.96)} ${r(-h * 0.3)} ${r(-shoulder)} ${r(-h * 0.72)}`,
-    `L${r(-flat * 1.3)} ${r(-h * 0.98)}`,
-    `Q${r(-flat)} ${r(-h)} ${r(-flat * 0.6)} ${r(-h)}`,
-    `H${r(flat * 0.6)}`,
-    `Q${r(flat)} ${r(-h)} ${r(flat * 1.3)} ${r(-h * 0.98)}`,
-    `L${r(shoulder)} ${r(-h * 0.72)}`,
-    `Q${r(w * 0.96)} ${r(-h * 0.3)} ${r(w)} 0`,
-    `Q${r(w * 0.96)} ${r(h * 0.3)} ${r(shoulder)} ${r(h * 0.72)}`,
-    `L${r(flat * 1.3)} ${r(h * 0.98)}`,
-    `Q${r(flat)} ${r(h)} ${r(flat * 0.6)} ${r(h)}`,
-    `H${r(-flat * 0.6)}`,
-    `Q${r(-flat)} ${r(h)} ${r(-flat * 1.3)} ${r(h * 0.98)}`,
-    `L${r(-shoulder)} ${r(h * 0.72)}`,
-    `Q${r(-w * 0.96)} ${r(h * 0.3)} ${r(-w)} 0Z`,
-  ].join("");
-}
-
-const BEAD_PATH = beadPath();
+/** The same bicone silhouette the 3D scene lathes its beads from (bead-shape.ts). */
+const BEAD_PATH = beadSvgPath();
 
 /** The frame as one shape: a rounded outer rectangle with the inner window cut out (even-odd). */
 function framePath(rodCount: number): string {
   const g = abacusGeometry(rodCount);
   const left = -g.width / 2;
   const top = -g.height / 2;
-  const k = FRAME_RADIUS;
+  const k = FRAME_CORNER_RADIUS;
   const outer = `M${r(left + k)} ${r(top)}h${r(g.width - 2 * k)}a${k} ${k} 0 0 1 ${k} ${k}v${r(g.height - 2 * k)}a${k} ${k} 0 0 1 ${-k} ${k}h${r(-(g.width - 2 * k))}a${k} ${k} 0 0 1 ${-k} ${-k}v${r(-(g.height - 2 * k))}a${k} ${k} 0 0 1 ${k} ${-k}Z`;
   const inner = `M${r(g.innerLeft)} ${r(-g.innerTop)}H${r(g.innerRight)}V${r(-g.innerBottom)}H${r(g.innerLeft)}Z`;
   return outer + inner;
 }
 
 /**
- * The abacus at rest, drawn flat from the same model and layout as the 3D scene (docs/PLAN.md, D1):
- * the hero's placeholder until the canvas is ready, a few KB of HTML and no requests. Decorative:
- * the readout beside it says the value. A server component; y points down here, so world y is negated.
+ * The abacus drawn flat from the same model and layout as the 3D scene (docs/PLAN.md, D1): the
+ * hero's placeholder until the canvas is ready, and its stand-in if WebGL fails. A few KB of HTML
+ * and no requests. Every bead is drawn at rest and slides by the custom properties of
+ * bead-variables.ts, set on any element around it, so a client parent shows any number without
+ * drawing it again; with none set, it shows 0. Decorative: the readout beside it says the value.
+ * A server component; y points down here, so world y is negated.
  */
-export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: AbacusSvgProps) {
-  const g = abacusGeometry(rods.length);
-  const viewWidth = g.width + 2 * PADDING;
-  const viewHeight = g.height + 2 * PADDING;
+export function AbacusSvg({ rodCount, id, activeRod = rodCount - 1, className }: AbacusSvgProps) {
+  const g = abacusGeometry(rodCount);
+  const view = abacusView(rodCount);
+  const panel = backPanel(rodCount);
+  const rodIndexes = Array.from({ length: rodCount }, (_, index) => index);
   const gold = `${id}-gold`;
   const bead = `${id}-bead`;
   const beamY = -g.beamTop;
@@ -82,7 +57,7 @@ export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: 
 
   return (
     <svg
-      viewBox={`${r(-viewWidth / 2)} ${r(-viewHeight / 2)} ${r(viewWidth)} ${r(viewHeight)}`}
+      viewBox={`${r(view.minX)} ${r(view.minY)} ${r(view.width)} ${r(view.height)}`}
       aria-hidden="true"
       focusable="false"
       className={className}
@@ -95,10 +70,19 @@ export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: 
         <path id={bead} d={BEAD_PATH} />
       </defs>
 
-      {rods.map((_, index) => (
+      {/* Opaque, like the 3D scene's: nothing behind the abacus shows through its window. */}
+      <rect
+        x={r(panel.left)}
+        y={r(-panel.top)}
+        width={r(panel.right - panel.left)}
+        height={r(panel.top - panel.bottom)}
+        className="fill-ivory-deep"
+      />
+
+      {rodIndexes.map((index) => (
         <rect
           key={index}
-          x={r(rodCentreX(index, rods.length) - ABACUS_LAYOUT.rodRadius)}
+          x={r(rodCentreX(index, rodCount) - ABACUS_LAYOUT.rodRadius)}
           y={r(rodTop)}
           width={r(ABACUS_LAYOUT.rodRadius * 2)}
           height={r(rodHeight)}
@@ -106,7 +90,7 @@ export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: 
         />
       ))}
 
-      <path d={framePath(rods.length)} fillRule="evenodd" className="fill-navy-800" />
+      <path d={framePath(rodCount)} fillRule="evenodd" className="fill-navy-800" />
       <rect
         x={r(g.innerLeft)}
         y={r(beamY)}
@@ -114,19 +98,19 @@ export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: 
         height={ABACUS_LAYOUT.beamHeight}
         className="fill-navy-800"
       />
-      {rods.map((_, index) =>
-        (rods.length - 1 - index) % UNIT_MARK_EVERY === 0 ? (
+      {rodIndexes.map((index) =>
+        hasUnitMark(index, rodCount) ? (
           <circle
             key={index}
-            cx={r(rodCentreX(index, rods.length))}
+            cx={r(rodCentreX(index, rodCount))}
             cy={r(beamY + ABACUS_LAYOUT.beamHeight / 2)}
-            r={UNIT_MARK_RADIUS}
+            r={UNIT_MARK.radius}
             className="fill-gold-soft"
           />
         ) : null,
       )}
 
-      {rods.map((rod, rodIndex) =>
+      {rodIndexes.map((rodIndex) =>
         BEADS_ON_A_ROD.map((ref, beadIndex) => {
           const red = ref.kind === "upper" && rodIndex === activeRod;
           return (
@@ -134,8 +118,9 @@ export function AbacusSvg({ rods, id, activeRod = rods.length - 1, className }: 
               key={`${rodIndex}-${beadIndex}`}
               data-bead
               href={`#${bead}`}
-              x={r(rodCentreX(rodIndex, rods.length))}
-              y={r(-beadCentreY(rod, ref))}
+              x={r(rodCentreX(rodIndex, rodCount))}
+              y={r(-beadCentreY(AT_REST, ref))}
+              style={{ transform: beadTransform(rodCount - 1 - rodIndex, ref) }}
               fill={red ? undefined : `url(#${gold})`}
               className={red ? "fill-red" : undefined}
             />

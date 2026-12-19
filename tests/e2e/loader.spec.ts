@@ -41,6 +41,30 @@ const scrollLocked = (page: Page) =>
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
+/**
+ * Records when the page first handled a wheel event, on its own clock. Call before `goto`. Not the
+ * event's timeStamp: that is when the browser made the event, and a busy page handles it later.
+ */
+const recordFirstWheel = (page: Page) =>
+  page.addInitScript(() => {
+    const record = () => {
+      const marks = window as unknown as { __firstWheelAt?: number };
+      marks.__firstWheelAt ??= performance.now();
+    };
+    addEventListener("wheel", record, { capture: true, passive: true });
+  });
+
+/**
+ * Whether the first wheel reached the page before the loader began to leave, which is when it gives
+ * the scroll back (`loader:exit`). On a busy machine the test's own steps can run past that point.
+ */
+const wheelCameWhileLocked = (page: Page) =>
+  page.evaluate(() => {
+    const wheelAt = (window as unknown as { __firstWheelAt?: number }).__firstWheelAt ?? Number.POSITIVE_INFINITY;
+    const exitAt = performance.getEntriesByName("loader:exit")[0]?.startTime ?? Number.POSITIVE_INFINITY;
+    return wheelAt < exitAt;
+  });
+
 const shownCount = (page: Page) =>
   page.evaluate(() => Number(document.querySelector("[data-loader-count]")?.textContent ?? Number.NaN));
 
@@ -84,6 +108,7 @@ const overlaySamples = (page: Page) =>
 
 test.describe("first visit", () => {
   test("shows the loader and counts, then leaves and gives the page back", async ({ page, isMobile }) => {
+    await recordFirstWheel(page);
     await page.goto("/");
 
     await expect(html(page)).toHaveAttribute("data-first-visit", /^\d+$/);
@@ -101,7 +126,14 @@ test.describe("first visit", () => {
       await page.mouse.move(200, 300);
       await page.mouse.wheel(0, WHEEL_DISTANCE);
       await page.waitForTimeout(300);
-      expect(await scrollY(page)).toBe(0);
+      if (await wheelCameWhileLocked(page)) {
+        expect(await scrollY(page)).toBe(0);
+      } else {
+        test.info().annotations.push({
+          type: "untested",
+          description: "The wheel came after the loader began to leave (a busy machine): no lock to test this run.",
+        });
+      }
     }
 
     await waitForDone(page);

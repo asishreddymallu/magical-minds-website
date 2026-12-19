@@ -11,6 +11,20 @@ describe("formatAbacusValue", () => {
   ])("writes %s with Indian digit grouping as %s", (value, text) => {
     expect(formatAbacusValue(value)).toBe(text);
   });
+
+  it("writes every number a 9-rod abacus can show exactly as Intl's en-IN does", () => {
+    const intl = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+    const values = [];
+    for (let power = 1; power <= 1e9; power *= 10) values.push(power - 1, power, power + 1, 7 * power - 3);
+    for (let seed = 1; values.length < 400; seed = (seed * 48271) % 2147483647) values.push(seed % 1e9);
+    for (const value of values.filter((value) => value < 1e9)) {
+      expect(formatAbacusValue(value), String(value)).toBe(intl.format(value));
+    }
+  });
+
+  it.each([-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("refuses %s, which no abacus shows", (value) => {
+    expect(() => formatAbacusValue(value)).toThrow(RangeError);
+  });
 });
 
 describe("rodLabel", () => {

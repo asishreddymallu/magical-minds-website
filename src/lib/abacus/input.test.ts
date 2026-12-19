@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTap, keyToCommand, TAP_MAX_MS, TAP_SLOP_PX, type PointerSample } from "./input";
+import { canStillTap, isTap, keyToCommand, TAP_MAX_MS, TAP_SLOP_PX, type PointerSample } from "./input";
 
 describe("keyToCommand", () => {
   it.each([
@@ -43,5 +43,17 @@ describe("isTap", () => {
     expect(isTap(down, { x: 101, y: 201, time: 1100, target: "3:lower-0" })).toBe(false);
     expect(isTap(down, { x: 101, y: 201, time: 1100, target: null })).toBe(false);
     expect(isTap({ ...down, target: null }, { x: 101, y: 201, time: 1100, target: null })).toBe(false);
+  });
+});
+
+describe("canStillTap", () => {
+  const down: PointerSample = { x: 100, y: 200, time: 1000, target: "3:upper" };
+
+  it("keeps a press that could still lift as a tap", () => {
+    expect(canStillTap(down, 1000 + TAP_MAX_MS - 1)).toBe(true);
+  });
+
+  it("gives up on a press held too long, such as a touch the browser cancelled to scroll, which never lifts", () => {
+    expect(canStillTap(down, 1000 + TAP_MAX_MS)).toBe(false);
   });
 });

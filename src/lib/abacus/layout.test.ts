@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ABACUS_LAYOUT, abacusGeometry, beadCentreY, rodCentreX } from "./layout";
+import { ABACUS_LAYOUT, abacusGeometry, backPanel, beadCentreY, rodCentreX } from "./layout";
 import { digitToRod, LOWER_BEAD_INDEXES, type BeadRef, type RodState } from "./model";
 
 const { beadHeight, travel } = ABACUS_LAYOUT;
@@ -97,5 +97,28 @@ describe("beadCentreY", () => {
     for (const bead of [UPPER, ...LOWER_BEAD_INDEXES.map(lower)]) {
       expect(Math.abs(beadCentreY(counting, bead) - beadCentreY(resting, bead))).toBeCloseTo(travel);
     }
+  });
+});
+
+describe("backPanel", () => {
+  it.each([5, 9])("fills the whole window of %s rods and reaches halfway under the frame", (rodCount) => {
+    const geometry = abacusGeometry(rodCount);
+    const panel = backPanel(rodCount);
+    const reach = ABACUS_LAYOUT.frame / 2;
+
+    expect(panel.left).toBeCloseTo(geometry.innerLeft - reach);
+    expect(panel.right).toBeCloseTo(geometry.innerRight + reach);
+    expect(panel.top).toBeCloseTo(geometry.innerTop + reach);
+    expect(panel.bottom).toBeCloseTo(geometry.innerBottom - reach);
+  });
+
+  it("stays inside the frame's outline, so it never shows past the frame", () => {
+    const geometry = abacusGeometry(9);
+    const panel = backPanel(9);
+
+    expect(panel.left).toBeGreaterThan(-geometry.width / 2);
+    expect(panel.right).toBeLessThan(geometry.width / 2);
+    expect(panel.top).toBeLessThan(geometry.height / 2);
+    expect(panel.bottom).toBeGreaterThan(-geometry.height / 2);
   });
 });

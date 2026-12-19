@@ -48,6 +48,14 @@ export function isTap(down: PointerSample, up: PointerSample): boolean {
     down.target !== null &&
     down.target === up.target &&
     Math.hypot(up.x - down.x, up.y - down.y) < TAP_SLOP_PX &&
-    up.time - down.time < TAP_MAX_MS
+    canStillTap(down, up.time)
   );
+}
+
+/**
+ * Whether a press could still lift as a tap at `now`. One that cannot is forgotten: a touch the
+ * browser cancels to scroll the page never lifts at all.
+ */
+export function canStillTap(down: PointerSample, now: number): boolean {
+  return now - down.time < TAP_MAX_MS;
 }

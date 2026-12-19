@@ -1,19 +1,85 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Page } from "@playwright/test";
+import { fitScale, PHONE_RODS } from "../../src/lib/abacus/framing";
+import { ABACUS_LAYOUT } from "../../src/lib/abacus/layout";
 import { LOW_END_ATTRIBUTE } from "../../src/lib/device/device-script";
+import { STAGE, waitForAbacusSettled } from "./abacus-helpers";
+import { WEBGL_ARGS } from "./chromium-args";
 import { expect, test } from "./fixtures";
-import { waitForReady, waitForSublineSettled } from "./helpers";
+import { CLS_LIMIT, layoutShifts, waitForReady, waitForSublineSettled } from "./helpers";
 
 /**
- * The home hero (docs/PLAN.md, Phase 4a): the shell and the SVG abacus, against a production build.
- * The 3D canvas, taps and keyboard arrive in 4b.
+ * The home hero (docs/PLAN.md, Phase 4) against a production build, with the live 3D abacus as
+ * visitors get it: LCP, CLS and layout. The abacus's own behaviour is in hero-live.spec.ts, and what
+ * visitors without 3D get in hero-fallbacks.spec.ts.
  */
+test.use({ liveAbacus: true, launchOptions: { args: [...WEBGL_ARGS] } });
+test.describe.configure({ timeout: 120_000 });
 
 const SCRIPT_CHUNKS = "**/_next/static/**/*.js";
-/** CLS budget is 0.1 (DESIGN.md §6); the hero aims for none at all. */
-const CLS_LIMIT = 0.01;
 const PRIMARY_CTA = { name: "Book a free demo" } as const;
 const SECONDARY_CTA = { name: "See the journey" } as const;
 const SMALL_PHONE = { width: 360, height: 640 } as const;
+/** Where the page is split for the slow-network test: the abacus readout, late in the hero's markup. */
+const READOUT_MARKUP = 'id="hero-abacus-readout"';
+/** Long enough for the stylesheet to load and Chrome to paint the first part, if it is allowed to. */
+const PART_PAUSE_MS = 1000;
+/** A proxy must not pass these on: they describe the connection, or a body that the proxy re-encodes. */
+const HOP_HEADERS = new Set(["host", "connection", "keep-alive", "accept-encoding", "content-encoding", "content-length", "transfer-encoding"]);
+
+interface SplitServer {
+  url: string;
+  /** How many HTML pages were sent in two parts (each needs the marker). */
+  splitCount: () => number;
+  close: () => Promise<void>;
+}
+
+/**
+ * Serves the site from `upstream`, but sends each HTML page in two parts with a pause between them,
+ * split just before the element whose markup holds `marker`: what a slow network does to a long page.
+ * A request it cannot relay drops its connection at once, so the test fails fast rather than waits.
+ */
+async function serveHtmlInTwoParts(upstream: string | undefined, marker: string, pauseMs: number): Promise<SplitServer> {
+  if (!upstream) throw new Error("serveHtmlInTwoParts needs the site's address (Playwright's baseURL).");
+  let splits = 0;
+  const relay = async (request: IncomingMessage, response: ServerResponse) => {
+    const headers = Object.fromEntries(
+      Object.entries(request.headers).filter(
+        (entry): entry is [string, string] => !HOP_HEADERS.has(entry[0]) && typeof entry[1] === "string",
+      ),
+    );
+    const answer = await fetch(new URL(request.url ?? "/", upstream), { headers, redirect: "manual" });
+    const passed: Record<string, string> = {};
+    answer.headers.forEach((value, name) => {
+      if (!HOP_HEADERS.has(name)) passed[name] = value;
+    });
+    response.writeHead(answer.status, passed);
+    const html = answer.headers.get("content-type")?.startsWith("text/html") ? await answer.text() : null;
+    const at = html === null ? -1 : html.lastIndexOf("<", html.indexOf(marker));
+    if (html === null || at <= 0) {
+      response.end(html ?? Buffer.from(await answer.arrayBuffer()));
+      return;
+    }
+    splits += 1;
+    response.write(html.slice(0, at));
+    setTimeout(() => response.end(html.slice(at)), pauseMs);
+  };
+  const server = createServer((request, response) => {
+    relay(request, response).catch((error: unknown) => response.destroy(error instanceof Error ? error : undefined));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}/`,
+    splitCount: () => splits,
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
 
 /** The hero section: the footer has a "Book a free demo" link too. */
 const hero = (page: Page) => page.getByRole("region", { name: "Maths feels like magic." });
@@ -42,39 +108,6 @@ function largestContentfulPaint(page: Page): Promise<LcpReport> {
   );
 }
 
-interface ShiftReport {
-  total: number;
-  /** What moved, for the failure message. */
-  shifts: string[];
-}
-
-/** Layout shifts without recent input, summed (the CLS of a page this short). */
-function layoutShifts(page: Page): Promise<ShiftReport> {
-  return page.evaluate(
-    () =>
-      new Promise<ShiftReport>((resolve) => {
-        interface LayoutShiftEntry extends PerformanceEntry {
-          value: number;
-          hadRecentInput: boolean;
-          sources: { node: Node | null }[];
-        }
-        new PerformanceObserver((list, observer) => {
-          const entries = (list.getEntries() as LayoutShiftEntry[]).filter((entry) => !entry.hadRecentInput);
-          observer.disconnect();
-          resolve({
-            total: entries.reduce((sum, entry) => sum + entry.value, 0),
-            shifts: entries.map(
-              (entry) =>
-                `${entry.value.toFixed(4)}: ${entry.sources.map((source) => (source.node as Element | null)?.outerHTML?.slice(0, 80)).join(" | ")}`,
-            ),
-          });
-        }).observe({ type: "layout-shift", buffered: true });
-        // An observer with nothing buffered never calls back: report zero after a beat.
-        setTimeout(() => resolve({ total: 0, shifts: [] }), 500);
-      }),
-  );
-}
-
 test.describe("hero LCP and CLS, returning visit", () => {
   test("the H1 is the LCP element", async ({ page }) => {
     await page.goto("/");
@@ -85,13 +118,38 @@ test.describe("hero LCP and CLS, returning visit", () => {
     expect(lcp, JSON.stringify(lcp)).toMatchObject({ tag: "H1", text: "Maths feels like magic." });
   });
 
-  test("nothing shifts as the hero settles", async ({ page }) => {
+  test("nothing shifts as the hero settles, the 3D abacus and its intro included", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
     await waitForSublineSettled(page);
+    await waitForAbacusSettled(page);
 
     const { total, shifts } = await layoutShifts(page);
     expect(total, shifts.join("\n")).toBeLessThan(CLS_LIMIT);
+  });
+
+  test("a page that arrives in parts never paints half the hero, so nothing shifts as the rest arrives", async ({
+    page,
+    baseURL,
+  }) => {
+    // Chrome paints what it has parsed whenever its parser waits for the network or yields (a slow
+    // CPU). Part-way through the hero, the readout arriving after that paint would move the
+    // vertically centred abacus column and the lettering.
+    const split = await serveHtmlInTwoParts(baseURL, READOUT_MARKUP, PART_PAUSE_MS);
+    try {
+      await page.goto(split.url);
+      await waitForReady(page);
+
+      expect(split.splitCount(), "the page came in two parts, split before the readout").toBe(1);
+      const firstPaint = await page.evaluate(
+        () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
+      );
+      expect(firstPaint, "the first paint waited for the rest of the hero").toBeGreaterThanOrEqual(PART_PAUSE_MS);
+      const { total, shifts } = await layoutShifts(page);
+      expect(total, shifts.join("\n")).toBeLessThan(CLS_LIMIT);
+    } finally {
+      await split.close();
+    }
   });
 });
 
@@ -131,14 +189,39 @@ test.describe("hero layout", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test("draws a 5-rod abacus on phones and a 9-rod one from 768px, showing 627", async ({ page }) => {
+  test("paints a 5-rod abacus on phones and a 9-rod one from 768px, at 0 until the 3D one takes over", async ({ page }) => {
+    // The first paint, as it stays when no script runs: the server's SVG placeholder.
+    await page.route(SCRIPT_CHUNKS, (route) => route.abort());
     await page.goto("/");
-    await waitForReady(page);
     const width = page.viewportSize()!.width;
 
     const beads = page.locator('[data-stage-visual="svg"] svg:visible use[data-bead]');
     await expect(beads).toHaveCount((width < 768 ? 5 : 9) * 5);
-    await expect(page.getByRole("figure", { name: "The abacus shows 627" })).toBeVisible();
+    await expect(page.getByRole("figure", { name: "The abacus shows 0" })).toBeVisible();
+  });
+
+  test("keeps the readout clear of the giant lettering's second word at every width", async ({ page, isMobile }) => {
+    const sizes = isMobile
+      ? [SMALL_PHONE, { width: 375, height: 812 }, { width: 412, height: 915 }]
+      : [
+          { width: 768, height: 1024 },
+          { width: 1024, height: 768 },
+          { width: 1280, height: 800 },
+          { width: 1440, height: 900 },
+          { width: 1920, height: 1080 },
+        ];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      await waitForReady(page);
+
+      const gap = await page.evaluate(() => {
+        const minds = document.querySelectorAll(".hero-lettering path")[1].getBoundingClientRect();
+        const readout = document.getElementById("hero-abacus-readout")!.getBoundingClientRect();
+        return readout.top - minds.bottom;
+      });
+      expect(gap, `${size.width}×${size.height}`).toBeGreaterThanOrEqual(0);
+    }
   });
 
   test("keeps the giant lettering out of the accessibility tree", async ({ page }) => {
@@ -178,6 +261,33 @@ test.describe("hero on phones", () => {
     expect(primary.width).toBeGreaterThan(viewport.width * 0.8);
   });
 
+  test("keeps every bead's tap slice at least 24px tall, and the readout on screen, down to 320px wide", async ({
+    page,
+  }) => {
+    for (const size of [{ width: 320, height: 568 }, SMALL_PHONE, { width: 375, height: 667 }]) {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      await waitForReady(page);
+
+      // A tap slice is one bead tall: a bead's height at the drawing's scale (WCAG 2.5.8 wants 24px).
+      const stage = (await page.locator(STAGE).boundingBox())!;
+      const slice = ABACUS_LAYOUT.beadHeight * fitScale(stage.width, stage.height, PHONE_RODS);
+      expect(slice, `${size.width}×${size.height}`).toBeGreaterThanOrEqual(24);
+
+      const readout = await page.evaluate(() =>
+        [...document.querySelectorAll("#hero-abacus-readout p > span")].map((span) => {
+          const box = span.getBoundingClientRect();
+          return { left: box.left, right: box.right };
+        }),
+      );
+      for (const part of readout) {
+        expect(part.left, `${size.width}×${size.height}`).toBeGreaterThanOrEqual(0);
+        expect(part.right, `${size.width}×${size.height}`).toBeLessThanOrEqual(size.width);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+    }
+  });
+
   test("keeps the primary CTA fully on screen without scrolling at 360×640", async ({ page }) => {
     await page.setViewportSize(SMALL_PHONE);
     await page.goto("/");
@@ -190,16 +300,7 @@ test.describe("hero on phones", () => {
 });
 
 test.describe("device mark for the stage (set before the first paint)", () => {
-  test("marks a low-end device, and the SVG abacus still shows", async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, "deviceMemory", { value: 1, configurable: true });
-    });
-    await page.goto("/");
-
-    await expect(page.locator("html")).toHaveAttribute(LOW_END_ATTRIBUTE, "");
-    await expect(page.locator('[data-stage-visual="svg"] svg:visible')).toHaveCount(1);
-  });
-
+  // A low-end device's mark and its still picture: hero-fallbacks.spec.ts.
   test("leaves a capable device unmarked", async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "deviceMemory", { value: 8, configurable: true });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCENE_COLOURS } from "@/components/abacus/scene-parts";
 import { DURATION, EASE, SPRING } from "@/lib/motion/tokens";
 import { codeTableRows, cssVariables, designDoc, section } from "./helpers/read-tokens";
 
@@ -14,6 +15,10 @@ describe("globals.css matches DESIGN.md", () => {
 
   it.each(colourRows)("defines --color-%s as %s", (name, hex) => {
     expect(css.get(`color-${name}`)?.toLowerCase()).toBe(hex.toLowerCase());
+  });
+
+  it.each(Object.entries(SCENE_COLOURS))("paints the 3D abacus with the %s token's colour, %s", (name, hex) => {
+    expect(css.get(`color-${name}`)?.toLowerCase()).toBe(hex);
   });
 
   it("defines every stop of the day-to-night journey gradient", () => {

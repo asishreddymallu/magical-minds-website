@@ -17,10 +17,21 @@ const PLACES = [
   ["ten crore", "ten crores"],
 ] as const;
 
-const formatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+/** Every group left of the last three digits: pairs, counted from the right. */
+const PAIRS = /\B(?=(\d{2})+$)/g;
 
+/**
+ * "12,34,567": a whole number with Indian grouping, as Intl's en-IN writes it (tested against it).
+ * Written out rather than `new Intl.NumberFormat("en-IN")`: the first formatter for a locale loads
+ * its data, about 28ms of the page's hydration task on a phone (4× CPU), for a rule this short.
+ */
 export function formatAbacusValue(value: number): string {
-  return formatter.format(value);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`An abacus shows whole numbers from 0, not ${value}.`);
+  }
+  const digits = String(value);
+  if (digits.length <= 3) return digits;
+  return `${digits.slice(0, -3).replace(PAIRS, ",")},${digits.slice(-3)}`;
 }
 
 function placeOf(rodIndex: number, rodCount: number): (typeof PLACES)[number] {

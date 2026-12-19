@@ -41,6 +41,7 @@ Same palette as the student portal (`abacus-portal`), so the jump from site to l
 | `gold-soft`| `#ffe48a` | Glow halos, gradients |
 | `red`      | `#e5231b` | Wand red. **Accent only**: small stars, a badge dot. Never large areas, never body text |
 | `ivory`    | `#faf8f3` | Daylight backgrounds |
+| `ivory-deep` | `#f3efe4` | The abacus's back panel: a shade deeper than the page, so the gold beads stand out |
 | `ink`      | `#1b1f3b` | Body text on light |
 | `white`    | `#ffffff` | Body text on dark |
 
@@ -104,6 +105,8 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 - Built **in code** with React Three Fiber (cylinders for rods, rounded beads), not a heavy model file.
 - Frame: deep navy wood-like material. Rods: brushed gold. **Beads: glossy gold** with one red bead
   as a "magic" accent on the active rod.
+- Back panel: opaque warm ivory (`ivory-deep`), so the gold beads stand out and nothing behind the
+  abacus shows through it.
 - Soroban layout: 1 upper bead + 4 lower beads per rod.
 - Beads **always move with purpose**: they show a real number or solve a real sum. Never random jiggle.
 

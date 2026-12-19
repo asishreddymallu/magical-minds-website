@@ -52,6 +52,42 @@ export async function waitForReady(page: Page): Promise<void> {
   await waitForFonts(page);
 }
 
+/** CLS budget is 0.1 (DESIGN.md §6); the hero aims for none at all. */
+export const CLS_LIMIT = 0.01;
+
+export interface ShiftReport {
+  total: number;
+  /** What moved, for the failure message. */
+  shifts: string[];
+}
+
+/** Layout shifts without recent input, summed (the CLS of a page this short). */
+export function layoutShifts(page: Page): Promise<ShiftReport> {
+  return page.evaluate(
+    () =>
+      new Promise<ShiftReport>((resolve) => {
+        interface LayoutShiftEntry extends PerformanceEntry {
+          value: number;
+          hadRecentInput: boolean;
+          sources: { node: Node | null }[];
+        }
+        new PerformanceObserver((list, observer) => {
+          const entries = (list.getEntries() as LayoutShiftEntry[]).filter((entry) => !entry.hadRecentInput);
+          observer.disconnect();
+          resolve({
+            total: entries.reduce((sum, entry) => sum + entry.value, 0),
+            shifts: entries.map(
+              (entry) =>
+                `${entry.value.toFixed(4)}: ${entry.sources.map((source) => (source.node as Element | null)?.outerHTML?.slice(0, 80)).join(" | ")}`,
+            ),
+          });
+        }).observe({ type: "layout-shift", buffered: true });
+        // An observer with nothing buffered never calls back: report zero after a beat.
+        setTimeout(() => resolve({ total: 0, shifts: [] }), 500);
+      }),
+  );
+}
+
 /**
  * The [red, green, blue] of one viewport pixel as the browser painted it, view-transition overlay and
  * all (which is what getComputedStyle and elementFromPoint cannot see). Reads a 1x1 screenshot, whose

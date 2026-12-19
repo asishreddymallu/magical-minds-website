@@ -59,6 +59,24 @@ export function abacusGeometry(rodCount: number): AbacusGeometry {
   };
 }
 
+export interface PanelRect {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
+
+/**
+ * The opaque back panel behind the rods and beads: the whole window (both decks and the beam),
+ * reaching halfway under the frame on every side, so no seam shows along the frame's inner edge and,
+ * with the abacus turned a few degrees, the panel still never shows past the frame.
+ */
+export function backPanel(rodCount: number): PanelRect {
+  const g = abacusGeometry(rodCount);
+  const reach = frame / 2;
+  return { left: g.innerLeft - reach, right: g.innerRight + reach, bottom: g.innerBottom - reach, top: g.innerTop + reach };
+}
+
 /** The x of rod `index` (0 = most significant, on the left). */
 export function rodCentreX(index: number, rodCount: number): number {
   if (!Number.isInteger(index) || index < 0 || index >= rodCount) {

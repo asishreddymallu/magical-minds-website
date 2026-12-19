@@ -13,6 +13,15 @@ export const HERO = {
   lettering: ["MAGICAL", "MINDS"],
   /** PLACEHOLDER: the number the abacus shows, the answer to the Racers sum 348 + 279 (DESIGN.md §7). */
   introValue: 627,
+  /** Around the live abacus. The keyboard help is for screen readers (the abacus's description). */
+  abacus: {
+    hint: "Tap the beads to make your own number.",
+    clear: "Clear",
+    /** Screen readers hear it after "Clear": "Clear the abacus". */
+    clearContext: "the abacus",
+    keyboardHelp:
+      "Left and right arrows pick a rod. Up and down add or take away one. Page Up and Page Down move the top bead. Number keys set the rod.",
+  },
 } as const;
 
 /** TEMPORARY (Phase 4): the stand-in for the Journey until Phase 5 builds it. */

@@ -6,18 +6,22 @@
  * Why outlines: Chrome counts painted text, even text inside an SVG <clipPath> or on a <textPath>, as an
  * LCP candidate, and both of these beat the H1 on phones. Plain <path>s never count (docs/PLAN.md, Phase 4).
  *
- * Usage: `node scripts/outline-lettering.mjs <dir>`, where <dir> holds the static Outfit WOFF files
- * outfit-latin-800-normal.woff and outfit-latin-600-normal.woff: the `files` folder of the
- * @fontsource/outfit package (`npm pack @fontsource/outfit`). It uses the fontkit copy that ships inside
- * Next, so it adds no dependencies. (Next's own woff2 is a variable font, which that fontkit cannot instance.)
- * Run it again whenever HERO.lettering or the brand line changes: unit tests check they match.
+ * Usage: `node scripts/outline-lettering.mjs`. It reads the static Outfit WOFFs vendored in scripts/fonts
+ * (ExtraBold 800 and SemiBold 600, latin, from @fontsource/outfit 5.3.1, under the SIL OFL in
+ * scripts/fonts/OFL.txt); pass another folder as the first argument to use other copies. It uses the
+ * fontkit copy that ships inside Next, so it adds no dependencies. (Next's own woff2 is a variable font,
+ * which that fontkit cannot instance.) Run it again whenever HERO.lettering or the brand line changes:
+ * unit tests check they match.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const fontkit = require("next/dist/compiled/@next/font/dist/fontkit").default;
+
+const VENDORED_FONTS = join(dirname(fileURLToPath(import.meta.url)), "fonts");
 
 /** The hero lettering. LINES must equal HERO.lettering in src/content/home.ts. */
 const HERO_LETTERING = {
@@ -43,7 +47,6 @@ const LOADER_RING = {
 };
 
 function openOutfit(dir, { file, style }) {
-  if (!dir) throw new Error("Usage: node scripts/outline-lettering.mjs <@fontsource/outfit files directory>");
   const font = fontkit(readFileSync(join(dir, file)));
   const isStyle = font.familyName === `Outfit ${style}` || (font.familyName === "Outfit" && font.subfamilyName === style);
   if (!isStyle) throw new Error(`${file} is "${font.familyName} ${font.subfamilyName}", not static Outfit ${style}.`);
@@ -180,6 +183,6 @@ ${placementLines.join("\n")}
   console.log(`Wrote ${output}: ${Object.keys(glyphs).length} glyphs (${size} characters), ${placements.length} placed.`);
 }
 
-const dir = process.argv[2];
+const dir = process.argv[2] ?? VENDORED_FONTS;
 writeHeroLettering(dir);
 writeLoaderRing(dir);
