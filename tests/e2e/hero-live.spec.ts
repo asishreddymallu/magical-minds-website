@@ -11,7 +11,7 @@ import {
 } from "./abacus-helpers";
 import { WEBGL_ARGS } from "./chromium-args";
 import { expect, test } from "./fixtures";
-import { scrollPastHero, waitForReady } from "./helpers";
+import { countViewTransitions, scrollPastHero, waitForReady } from "./helpers";
 
 /**
  * The hero's live 3D abacus (docs/PLAN.md, Phase 4): when it loads, its intro, taps, the keyboard,
@@ -63,6 +63,17 @@ test.describe("loading", () => {
     expect(threeD.length, "the 3D chunks were fetched").toBeGreaterThan(0);
     for (const script of threeD) expect(script.start, script.url).toBeGreaterThanOrEqual(seen.loadEnd);
     expect(seen.contexts).toBe(1);
+  });
+
+  test("arrives without a view transition, which would undo a Tab pressed as it lands", async ({ page }) => {
+    // A Suspense reveal runs in a view transition, and its commit hands focus back to where it was
+    // when it began. The canvas once arrived in two: its chunk, then the renderer it waited for.
+    const viewTransitions = await countViewTransitions(page);
+    await page.goto("/");
+    await waitForAbacusSettled(page);
+    // The 3D abacus, not the SVG left after a failure, which would arrive with nothing to reveal.
+    await expect(page.locator(".abacus-figure")).toHaveAttribute("data-canvas", "shown");
+    expect(await viewTransitions(), "view transitions while the 3D abacus arrived").toBe(0);
   });
 
   test("keeps every request on this site: no CDN, environment maps or fonts from elsewhere", async ({ page, baseURL }) => {

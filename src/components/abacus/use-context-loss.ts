@@ -11,8 +11,12 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 
 const CONTEXT_LOST = "webglcontextlost";
 
-/** Returns `watch(canvas)`, to call once the canvas exists (React Three Fiber's `onCreated`). */
-export function useContextLossReporter(onLost: () => void): (canvas: HTMLCanvasElement) => void {
+/**
+ * Returns `watch(canvas, lostAlready)`, to call once the canvas exists (React Three Fiber's
+ * `onCreated`). The context is made a few tasks before that (use-prepared-renderer.ts), so one lost
+ * meanwhile fired its event before anyone listened: `lostAlready` reports it.
+ */
+export function useContextLossReporter(onLost: () => void): (canvas: HTMLCanvasElement, lostAlready?: boolean) => void {
   const mounted = useRef(false);
   const latest = useRef(onLost);
 
@@ -29,9 +33,10 @@ export function useContextLossReporter(onLost: () => void): (canvas: HTMLCanvasE
     };
   }, []);
 
-  return useCallback((canvas: HTMLCanvasElement) => {
+  return useCallback((canvas: HTMLCanvasElement, lostAlready = false) => {
     canvas.addEventListener(CONTEXT_LOST, () => {
       if (mounted.current) latest.current();
     });
+    if (lostAlready && mounted.current) latest.current();
   }, []);
 }

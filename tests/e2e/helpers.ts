@@ -1,6 +1,26 @@
 import { inflateSync } from "node:zlib";
 import { expect, type Page } from "@playwright/test";
 
+/**
+ * Counts the view transitions the page starts, from its first script on; call before `goto`. React
+ * runs some commits in one (the page's <ViewTransition>, template.tsx): page changes, and also any
+ * Suspense reveal. Such a commit ends by handing focus back to where it was when it began, so a Tab
+ * pressed in that frame is undone. Returns a function that reads the count.
+ */
+export async function countViewTransitions(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { viewTransitions: number };
+    counted.viewTransitions = 0;
+    const start = Document.prototype.startViewTransition;
+    if (!start) return;
+    Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<Document["startViewTransition"]>) {
+      counted.viewTransitions += 1;
+      return start.apply(this, args);
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions);
+}
+
 /** Web fonts are loaded and applied. */
 export async function waitForFonts(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => true));

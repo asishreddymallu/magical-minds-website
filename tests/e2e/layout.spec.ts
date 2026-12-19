@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { pixelAt, scrollPastHero, waitForReady } from "./helpers";
+import { countViewTransitions, pixelAt, scrollPastHero, waitForReady } from "./helpers";
 
 /** Review screenshots land in screenshots/phase-<PHASE>/ (gitignored), named per viewport project. */
 const PHASE = process.env.PHASE ?? "2";
@@ -703,24 +703,13 @@ test.describe("navigation", () => {
 
   test("runs a view transition on a page change", async ({ page, isMobile }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.addInitScript(() => {
-      const counted = window as Window & { __viewTransitions?: number };
-      counted.__viewTransitions = 0;
-      const start = document.startViewTransition?.bind(document);
-      if (!start) return;
-      document.startViewTransition = ((...args: Parameters<Document["startViewTransition"]>) => {
-        counted.__viewTransitions = (counted.__viewTransitions ?? 0) + 1;
-        return start(...args);
-      }) as Document["startViewTransition"];
-    });
+    const viewTransitions = await countViewTransitions(page);
     await page.goto("/");
     await waitForReady(page);
 
     await navigateTo(page, isMobile, "About");
     await expect(page).toHaveURL(/\/about$/);
-    await expect
-      .poll(() => page.evaluate(() => (window as Window & { __viewTransitions?: number }).__viewTransitions))
-      .toBeGreaterThan(0);
+    await expect.poll(viewTransitions).toBeGreaterThan(0);
   });
 
   test("keeps the navbar painted above the old page while pages swap", async ({ page, isMobile }) => {

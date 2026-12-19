@@ -5,7 +5,7 @@ import { speakSum, writeAnswer } from "../../src/lib/abacus/sum";
 import { REACH_LINE } from "../../src/lib/journey/progress";
 import { abacusDrawingValue, recordConsoleProblems } from "./abacus-helpers";
 import { expect, test } from "./fixtures";
-import { CLS_LIMIT, layoutShifts, waitForReady } from "./helpers";
+import { CLS_LIMIT, countViewTransitions, layoutShifts, waitForReady } from "./helpers";
 import { answerOnRods, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToRest, scrollToTopOf } from "./journey-helpers";
 
 /**
@@ -132,15 +132,7 @@ test.describe("loading the motion", () => {
     // React restores focus to where it was when it started a commit that runs in a view transition:
     // a Tab pressed in that frame would go back to the stop before it. The chunk is held until the
     // page is ready, so its arrival is a commit of its own, as it is on any slower connection.
-    await page.addInitScript(() => {
-      const start = Document.prototype.startViewTransition;
-      const counted = window as unknown as { viewTransitions: number };
-      counted.viewTransitions = 0;
-      Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<Document["startViewTransition"]>) {
-        counted.viewTransitions += 1;
-        return start.apply(this, args);
-      };
-    });
+    const viewTransitions = await countViewTransitions(page);
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -158,7 +150,6 @@ test.describe("loading the motion", () => {
       }
       await route.fulfill({ response, body });
     });
-    const viewTransitions = () => page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions);
 
     await page.goto("/");
     await waitForReady(page);

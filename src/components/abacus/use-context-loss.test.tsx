@@ -34,6 +34,16 @@ describe("useContextLossReporter", () => {
     expect(onLost).not.toHaveBeenCalled();
   });
 
+  it("reports a context lost before the watch began, which fired with no one listening", () => {
+    const onLost = vi.fn();
+    const canvas = document.createElement("canvas");
+    const { result } = renderHook(() => useContextLossReporter(onLost));
+
+    act(() => result.current(canvas, true));
+
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
   it("reports to the latest callback", () => {
     const first = vi.fn();
     const latest = vi.fn();

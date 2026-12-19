@@ -17,8 +17,8 @@
  *   (use-context-loss.ts: the context lost when the canvas is closed on purpose is no failure).
  */
 import { Canvas, useThree, type RootState } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { NeutralToneMapping, WebGLRenderer, type WebGLRendererParameters, type WebGLRenderTarget } from "three";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { NeutralToneMapping, type WebGLRenderTarget } from "three";
 import type { MotionMode } from "@/lib/abacus/camera-motion";
 import { fitScale } from "@/lib/abacus/framing";
 import type { BeadHit } from "@/lib/abacus/hit-test";
@@ -30,6 +30,7 @@ import { gpuIdle, nextTask } from "./gpu-tasks";
 import { buildAbacusParts, type AbacusParts } from "./scene-parts";
 import { drawStudio, prefilterStudio } from "./studio-lights";
 import { useContextLossReporter } from "./use-context-loss";
+import { usePreparedRenderer } from "./use-prepared-renderer";
 
 // Before any canvas exists (docs/PLAN.md, D4).
 quietThreeConsole();
@@ -308,43 +309,39 @@ function SceneRoot(props: SceneRootProps) {
   );
 }
 
-/**
- * Creates the renderer in a task of its own. Creating a WebGL context waits for the GPU process
- * (most of a 100ms task in SwiftShader at 4× CPU), and React Three Fiber mounts the scene in the
- * same task as the renderer it is given, so the factory yields on both sides.
- */
-function rendererInOwnTask(preserveDrawingBuffer: boolean) {
-  return async (defaults: WebGLRendererParameters): Promise<WebGLRenderer> => {
-    await nextTask();
-    const renderer = new WebGLRenderer({ ...defaults, antialias: true, alpha: true, preserveDrawingBuffer });
-    await nextTask();
-    return renderer;
-  };
+/** Until the renderer is ready: with no size, React Three Fiber makes no renderer of its own. */
+const OUT_OF_LAYOUT = { display: "none" } as const;
+
+export default function AbacusCanvas(props: AbacusCanvasProps) {
+  const parts = useAbacusParts(props.rods.length, props.motion === "tilt");
+  return parts === null ? null : <PreparedCanvas parts={parts} {...props} />;
 }
 
-export default function AbacusCanvas({ preserveDrawingBuffer = false, onFailed, ...scene }: AbacusCanvasProps) {
-  const createRenderer = useMemo(() => rendererInOwnTask(preserveDrawingBuffer), [preserveDrawingBuffer]);
-  const parts = useAbacusParts(scene.rods.length, scene.motion === "tilt");
+/** The canvas, configured once its renderer is ready (use-prepared-renderer.ts). */
+function PreparedCanvas({ preserveDrawingBuffer = false, onFailed, ...scene }: AbacusCanvasProps & SceneRootProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const renderer = usePreparedRenderer(canvas, preserveDrawingBuffer, onFailed);
   const watchContextLoss = useContextLossReporter(onFailed);
-  if (parts === null) return null;
   return (
     <Canvas
+      ref={canvas}
+      style={renderer ? undefined : OUT_OF_LAYOUT}
       orthographic
       camera={{ position: [0, 0, 10], near: 0.1, far: 20, zoom: 1 }}
       dpr={[1, 1.5]}
       frameloop="never"
       resize={{ scroll: false }}
-      gl={createRenderer}
+      gl={renderer ?? undefined}
       onCreated={({ gl }) => {
         // Here rather than in the factory: React Three Fiber sets its own tone mapping on a renderer
         // from a factory. Neutral keeps the brand colours true (studio-lights.ts).
         gl.toneMapping = NeutralToneMapping;
         // Reading every shader's log forces the page to wait for the GPU; production skips it.
         gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
-        watchContextLoss(gl.domElement);
+        watchContextLoss(gl.domElement, gl.getContext().isContextLost());
       }}
     >
-      <SceneRoot parts={parts} onFailed={onFailed} {...scene} />
+      <SceneRoot onFailed={onFailed} {...scene} />
     </Canvas>
   );
 }
