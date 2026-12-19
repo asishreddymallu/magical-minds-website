@@ -9,27 +9,15 @@ import { useEffect, useState, useSyncExternalStore, type RefObject } from "react
 import { SWAY_QUERY, TILT_QUERY, motionModeFor, type MotionMode } from "@/lib/abacus/camera-motion";
 import { INTRO_VISIBLE_RATIO, liveAbacusPath, type AbacusPath } from "@/lib/abacus/triggers";
 import { LOW_END_ATTRIBUTE } from "@/lib/device/device-script";
+import { matchesMedia, REDUCED_MOTION_QUERY, subscribeReducedMotion, subscribeToMedia } from "@/components/motion/use-page-signals";
 
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 /** The 9-rod abacus from here up (docs/PLAN.md, Phase 4 layouts); globals.css uses the same 48rem. */
 export const WIDE_QUERY = "(min-width: 768px)";
 
-function subscribeToMedia(queries: readonly string[]) {
-  return (notify: () => void) => {
-    const lists = queries.map((query) => window.matchMedia(query));
-    for (const list of lists) list.addEventListener("change", notify);
-    return () => {
-      for (const list of lists) list.removeEventListener("change", notify);
-    };
-  };
-}
-
-const matches = (query: string) => window.matchMedia(query).matches;
-
-const subscribePath = subscribeToMedia([REDUCED_MOTION]);
+const subscribePath = subscribeReducedMotion;
 const getPath = (): AbacusPath =>
   liveAbacusPath({
-    reducedMotion: matches(REDUCED_MOTION),
+    reducedMotion: matchesMedia(REDUCED_MOTION_QUERY),
     lowEnd: document.documentElement.hasAttribute(LOW_END_ATTRIBUTE),
     webgl2: typeof WebGL2RenderingContext !== "undefined",
   });
@@ -41,7 +29,7 @@ export function useAbacusPath(): AbacusPath {
 }
 
 const subscribeWide = subscribeToMedia([WIDE_QUERY]);
-const getWide = () => matches(WIDE_QUERY);
+const getWide = () => matchesMedia(WIDE_QUERY);
 const getServerWide = () => true;
 
 export function useWideScreen(): boolean {
@@ -49,7 +37,7 @@ export function useWideScreen(): boolean {
 }
 
 const subscribeMotion = subscribeToMedia([TILT_QUERY, SWAY_QUERY]);
-const getMotion = (): MotionMode => motionModeFor(matches);
+const getMotion = (): MotionMode => motionModeFor(matchesMedia);
 const getServerMotion = (): MotionMode => "none";
 
 export function useMotionMode(): MotionMode {

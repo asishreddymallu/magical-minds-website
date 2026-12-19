@@ -37,9 +37,9 @@ function Constellation() {
 }
 
 /**
- * Navy-950 footer: a "Book a free demo" call to action, then the logo, a short line, quick links,
- * contact and socials. It is a CTA zone, so the floating WhatsApp button hides here (the footer
- * has its own link).
+ * Navy-950 footer: a "Book a free demo" call to action (except on a page that ends with its own),
+ * then the logo, a short line, quick links, contact and socials. It is a CTA zone, so the floating
+ * WhatsApp button hides here (the footer has its own link).
  */
 export function Footer() {
   return (
@@ -47,7 +47,15 @@ export function Footer() {
       <Constellation />
 
       <Container>
-        <div className="flex flex-col gap-6 border-b border-white/10 pb-12 md:flex-row md:items-center md:justify-between">
+        {/*
+          Left out on a page that ends with a demo call of its own, the home page's JourneyEnd (globals.css,
+          [data-ends-with-demo]), so the two never sit back to back. It holds its own space below, so the
+          links move up to take its place.
+        */}
+        <div
+          data-footer-cta
+          className="mb-12 flex flex-col gap-6 border-b border-white/10 pb-12 md:flex-row md:items-center md:justify-between"
+        >
           <div>
             <h2 className="text-h3">Ready to see the magic?</h2>
             <p className="mt-2 max-w-md text-navy-200">
@@ -60,7 +68,7 @@ export function Footer() {
           </Button>
         </div>
 
-        <div className="mt-12 grid gap-12 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div>
             <Logo tone="dark" />
             <p className="mt-5 max-w-xs text-navy-200">{SITE_BLURB}</p>

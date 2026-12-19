@@ -1,11 +1,6 @@
 /** Movers' badge: two footprints, one stepping ahead. Drawn in gold in a 24 box. */
 export function FootprintsIcon() {
   return (
-    <g className="fill-gold">
-      <ellipse cx={8} cy={9} rx={3} ry={4.5} transform="rotate(-10 8 9)" />
-      <circle cx={8.8} cy={16} r={2.2} />
-      <ellipse cx={16} cy={6} rx={3} ry={4.5} transform="rotate(10 16 6)" />
-      <circle cx={15.2} cy={13} r={2.2} />
-    </g>
+    <path d="M5.046 9.521a3 4.5 -10 1 0 5.908 -1.042a3 4.5 -10 1 0 -5.908 1.042M6.6 16a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0M13.046 5.479a3 4.5 10 1 0 5.908 1.042a3 4.5 10 1 0 -5.908 -1.042M13 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0" className="fill-gold" />
   );
 }

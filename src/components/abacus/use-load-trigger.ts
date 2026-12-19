@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import { shouldLoadCanvas } from "@/lib/abacus/triggers";
+import { usePageLoaded } from "@/components/motion/use-page-signals";
 
 export interface LoadTriggerOptions {
   /** False on the paths that never load three.js (reduced motion, low end, no WebGL 2). */
@@ -21,21 +22,6 @@ const IDLE_TIMEOUT_MS = 2000;
 /** Browsers without requestIdleCallback (Safari) wait this long after `load` instead. */
 const IDLE_FALLBACK_MS = 300;
 const INPUT_EVENTS = ["pointerdown", "touchstart", "keydown"] as const;
-
-function usePageLoaded(enabled: boolean): boolean {
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    const onLoad = () => setLoaded(true);
-    if (document.readyState === "complete") {
-      const timer = window.setTimeout(onLoad, 0);
-      return () => window.clearTimeout(timer);
-    }
-    window.addEventListener("load", onLoad, { once: true });
-    return () => window.removeEventListener("load", onLoad);
-  }, [enabled]);
-  return loaded;
-}
 
 function useIdleAfter(ready: boolean): boolean {
   const [idle, setIdle] = useState(false);

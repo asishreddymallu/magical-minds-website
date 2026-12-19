@@ -11,7 +11,7 @@
 | 2 | Layout | done |
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
-| 5 | The Journey | in progress: 5a built (not committed), 5b next |
+| 5 | The Journey | in progress: 5a done, 5b built (not committed), 5c next |
 | 6 | Other home sections | pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
@@ -716,6 +716,110 @@ Adds the island and the lazy chunk; bead steps scrubbed by scroll and the scramb
 - Screenshots (`phase-5b/`): each level reached at 375, 1024 and 1440 with motion; mid-steps at 375.
 
 **Commit:** `feat: phase 5b journey motion - lazy chunk, bead steps, badge pops, scrambled answers, gold line`
+
+### 5b as built (2026-12-19)
+
+The motion layer is done on phones, tablets and desktop, and desktop keeps its static two-column layout until 5c. What's built:
+- the island, and the chunk it loads after `load`;
+- start states only for what is below the screen;
+- bead steps scrubbed by scroll: real soroban steps for + and −, rod by rod for × and ÷;
+- the answer veiled as "?" until the level rests, then scrambled into place;
+- the badge's spring pop, with a star burst and a letter bounce;
+- the heading's mask rise;
+- the phone's gold line drawing itself;
+- one polite "reached" announcement per level;
+- `context.revert()` on unmount and when reduced motion switches on.
+
+Tablets (768–1023px) are finished. Not committed.
+
+The same work fixed four things from the 5a screenshot review:
+- **Footer strip on the home page.** The footer's "Ready to see the magic?" strip is hidden there (JourneyEnd does that job) and kept on every other page (e2e on all seven).
+- **WhatsApp button on phones.** Each phone level keeps room at its foot (`--journey-clear-bottom`), so the floating button never covers the abacus, the sum or the answer at a level's resting scroll position (e2e at 320, 375, 412 and 768).
+- **Node trims for hydration.** The abacus body and beads are `<use>`s of sprite symbols, scene paths are merged, and invisible decoration is gone. See "Measures".
+- **The "10.25" pill at 320px.** At 200% text it stays on screen (e2e).
+
+**Gate.** `npm run gate` passes:
+- lint and typecheck clean;
+- Vitest: 1,141 tests in 73 files, `src/lib` coverage 100% (statements, branches, functions, lines);
+- build: every route static;
+- Playwright: 571 passed, 104 skipped (each skip is a test written for another width's project).
+
+Then the React/TypeScript and accessibility reviews; what they found is below.
+
+Screenshots are in `screenshots/phase-5b/`:
+- each level reached, at rest, at 375, 1024 and 1440, plus a 768 tablet;
+- each abacus mid-steps at 375;
+- JourneyEnd running into the footer, and the page foot;
+- the 5a set again (each level with motion, reduced motion and JS off), for comparison.
+
+**Measures.** Production build (`next start`, gzip), 375px, returning visit unless a row says otherwise.
+
+| Measure | Budget | 5b |
+|---|---|---|
+| JS before `load` | 5a + 0.8 KB (262.1 KB) | 262.07 KB gz, the same in 3 runs (5a: 261.3). The island adds 0.77 KB |
+| Journey motion chunk | ≤ 12 KB gz, after `load` only | 3.57 KB gz (7.8 KB raw). `budgets.spec.ts` checks it arrives after `load` and stays within 12 KB. The two other scripts after `load` (1.4 + 11.8 KB) are Motion's layout features, the same files as before Phase 5 |
+| Home document | ≤ +14 KB gz over the pre-Journey page | 28.9 KB gz (5a: 30.6, pre-Journey `310334b`: 17.8), so +11.1 KB |
+| Elements | — | 1,067 on the page (5a: 1,222); the Journey has 556 (5a: 707): abaci 216, scenes 107, letters 56, badges 37, sprite 18 |
+| Hydration at 4× CPU | ≤ +10ms | 66ms median against 55ms pre-Journey: **+11ms, about 1ms over**. 5a measured 67ms in the same run (see "Known gaps") |
+| Long tasks while scrolling, 4× CPU | none over 50ms | None at 375×812 (3 runs), 1440×900 and 820×1180 (2 runs each). Frames: p50 17ms, p95 19–20ms, worst 31–42ms. Between `load` and the Journey going live, the only task over 50ms is hydration |
+| LCP element | The H1 | The H1, on first and returning visits (e2e and Lighthouse) |
+| CLS | < 0.01 | Under 0.01 in e2e, including the chunk starting on `/#journey`, `/#riders` and `/#stars`. Lighthouse: 0 returning, 0.0003 first |
+
+How hydration was measured: `pre-Journey`, 5a and 5b builds were served side by side and loaded in turn, 15 rounds, at 4× CPU on a 375×812 phone with no WebGL 2. Each sample is the long task that ends last before `<html data-hydrated>` appears. Medians: 55, 67 and 66ms. Earlier one-build-at-a-time numbers drifted by 2–3ms between sessions, so only same-run comparisons count.
+
+**Lighthouse mobile.** Simulated throttling, Lighthouse's default Chrome (no GPU), 3 rounds each. The DOM is 1,035 elements (5a: 1,190).
+
+| Visit | Performance | Accessibility | Best practices | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|
+| First | 100 | 96 \* | 100 | 0.91–0.93s | 0–9ms | 0.0003 |
+| Returning | 100 | 100 | 96 † | 0.91s | 20–58ms | 0 |
+
+\* As in 4b and 5a: axe read the hero sub-line partway through its word reveal.
+† As in 5a: Chrome without a GPU logs WebGL "no context" errors while the hero keeps its SVG.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| Start poses only under `[data-armed]` in CSS | The chunk sets start states with `gsap.set`, only on levels below the screen (`arming.ts`). The few direct style writes each carry their own cleanup, so `revert()` restores the server's page. The one CSS start pose is the phone line's, under `(prefers-reduced-motion: no-preference) and (scripting: enabled)` below 64rem, and turned off by `#journey[data-static]` | One source of truth for what is armed. The line has to start undrawn before the chunk arrives, so its pose has to be CSS |
+| Export `usePageLoaded` from `use-load-trigger.ts` | `usePageLoaded`, `useReducedMotion` and the media helpers moved to `components/motion/use-page-signals.ts`; the hero imports them from there | When the island shared the hero's hook modules, Turbopack split the hero's chunk and JS before `load` went 0.1 KB over budget |
+| The island renders the chunk with `next/dynamic` | A plain `import()` into a small store read with `useSyncExternalStore` (`JourneyLoader.tsx`). The store remembers the chunk for the page's life, which also replaced the render-time latch, so a return to the home page renders it at once | `next/dynamic` lands the chunk in a Suspense retry. React runs a retry in a view transition (the page's `<ViewTransition>`), and that commit hands focus back to where it was when the commit began, so a Tab pressed in that frame was undone (two flaky focus tests in the gate). An ordinary update starts no view transition, and nothing suspends, so the first-visit loader's overlay never waits for the chunk either. e2e: "arrives without a view transition" |
+| A failed chunk leaves the static Journey | As planned, plus `#journey[data-static]`, which also drops the line's CSS start pose. `QuietBoundary` (`components/ui`, now shared with the hero's canvas) catches a set-up error, so the page never reaches the error boundary | Without it, a failed chunk left the phone line undrawn, and a throw during set-up took down the page |
+| The line as a `scaleY` with station dots | The line as transforms on the badge's `::before` and `::after`, through `--line-in` and `--line-out`. No station dots. `belowScale` (`progress.ts`) draws the piece below a badge in full once the scroll passes the level's foot | The badge already marks the station. Without `belowScale`, a 1-device-pixel gap was left at each level's seam |
+| One reach point | Two: the badge is reached as it crosses 60% of the screen (pop, burst, letters, announcement); the sum is solved when the level rests (steps done, answer scrambled in) | The steps need the whole scroll of the level; the badge pops while the visitor is still reading it |
+| Tablets as phones | From 768 to 1023px each level aligns to the top (`align-items: start`). Centred, the badges rested at 0.59–0.63 of the screen, below the reach line, so a level was solved before its badge was reached. Now they rest at 0.43–0.54 | Found by the tablet e2e test at 768×1024, 820×1180 and 1023×768 |
+| Motion's `animate()` for the pop (fall back to GSAP if it costs bytes) | GSAP only; the pop's spring is an ease built by `lib/motion/spring.ts` | No second animation library in the chunk |
+| The answer veiled as "?" | Veiled by `--answer-veil` (the pill's `::after`) and `--answer-ink: transparent`. In forced colours the veil is gone and the answer shows as `CanvasText` | Chrome forces `color` but not `-webkit-text-fill-color` (accessibility review) |
+| — | The footer strip is hidden with `main:has([data-ends-with-demo]) ~ footer [data-footer-cta]` in the utilities layer | In the components layer it lost to the `flex` utility |
+| — | `reachedAnnouncement` is in `content/journey.ts`; `sprite-ids.ts` holds the sprite's symbol ids | Copy stays in content; the server art and the chunk share the ids |
+| No long tasks over 50ms in a scripted scroll | The e2e test takes the cleaner of two passes | Under parallel workers a 53–77ms task from another tab's work showed up now and then; traces at 4× CPU show no Journey task over 50ms |
+| Chunk ≤ 15 KB for 5b and 5c together ("Budgets at a glance") | 5b's own budget is 12 KB; it uses 3.57 KB | Leaves 11 KB of the 15 for 5c |
+
+**Reviews.** The React/TypeScript and accessibility reviewers found nothing above MEDIUM.
+
+Fixed:
+- a failed chunk hid the line (`data-static`);
+- a throw during set-up reached the page's error boundary (`QuietBoundary`);
+- `setupLevel` now runs its earlier cleanups if a later step throws;
+- the pending announcement is cleared on revert;
+- a guard for a name with no letters;
+- `workEffects` was split up (`answerReveal`);
+- forced colours;
+- after the switch away from `next/dynamic` (a second React review), the arrived chunk moved from a module variable read during render into the store, a return visit renders it at once, and a failed import has a unit test.
+
+Kept:
+- **A later reach replaces an announcement still waiting.** Two levels reached within the delay get one announcement, the later one. This is on purpose.
+- **One polite announcement per level** (live-region chattiness). This is as designed.
+- **No `aria-hidden` change on the scramble.** The answer sits inside a span that is already hidden from screen readers; the spoken sum never changes.
+- **Reloading part way down can replay a level's flourishes.** Accepted.
+
+**Known gaps**
+- **Hydration is about 1ms over its budget:** +11ms against +10. The trims took 155 elements out (1,222 → 1,067) and the island added a little, so 5b is 1ms faster than 5a, not 2–3ms. Two cuts are left:
+  - the chunk splits each level's name into letters when it arms the level, instead of the server sending 56 spans (about 1ms, a small change);
+  - one `<use>` per rod instead of one per bead, as noted under 5a (about 140 elements, perhaps 2ms; it touches the abacus drawing, the step animation and the e2e helpers that read bead positions).
+- **The hero's 3D abacus can undo a Tab.** `AbacusLazy` (Phase 4b) loads its canvas with `next/dynamic`, so with WebGL 2 the canvas arrives in a Suspense retry and starts two view transitions in the first second and a bit. A Tab pressed in either frame goes back. This was there before Phase 5; the fix is the same plain import into state.
+- **A half-blended pixel row at each level's seam,** where each level clips the line at a fractional pixel edge. The static 5a Journey has it too.
+- **Tasks over 50ms after `load` at 4× CPU** come from evaluating React DOM (42–72ms), the first layout (60–104ms) and hydration. They were there before Phase 5, and they appear just the same with reduced motion, when the chunk never loads.
 
 ### 5c. Desktop pinned scene and progress rail (≥ 1024px)
 

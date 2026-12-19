@@ -37,34 +37,32 @@ export function Level({ level, number, previousSky }: LevelProps) {
       data-surface={tone === "dark" ? "dark" : undefined}
       style={sky}
     >
-      <div className="page-container">
-        <div className="journey-level-grid">
-          <LevelBadge icon={level.badge} />
-          <svg viewBox={SCENE_VIEW_BOX} aria-hidden="true" focusable="false" className="journey-scene">
-            <Scene />
-          </svg>
-          <div className="journey-copy">
-            <p className={cx("journey-eyebrow", text.accent)}>{`${JOURNEY.levelLabel} ${number}`}</p>
-            <h3 className={cx("journey-name", text.heading)}>
-              <span className="sr-only">{level.name}</span>
-              {/* Letter by letter for the bounce (Phase 5b); screen readers read the name above once. */}
-              <span aria-hidden="true">
-                {[...level.name].map((letter, index) => (
-                  <span key={index} data-letter>
-                    {letter}
-                  </span>
-                ))}
-              </span>
-            </h3>
-            <p className={cx("journey-scene-line", text.accent)}>{level.scene}</p>
-            <p className="journey-text">{level.copy}</p>
-          </div>
-          <div className="journey-work">
-            <LevelSum sum={level.sum} tone={tone} />
-            {level.abacus === "none" ? null : (
-              <LevelAbacus id={`${level.slug}-abacus`} sum={level.sum} faded={level.abacus === "faded"} />
-            )}
-          </div>
+      <div className="page-container journey-level-grid">
+        <LevelBadge icon={level.badge} />
+        <svg viewBox={SCENE_VIEW_BOX} aria-hidden="true" focusable="false" className="journey-scene">
+          <Scene />
+        </svg>
+        <div className="journey-copy">
+          <p className={cx("journey-eyebrow", text.accent)}>{`${JOURNEY.levelLabel} ${number}`}</p>
+          <h3 className={cx("journey-name", text.heading)}>
+            <span className="sr-only">{level.name}</span>
+            {/* Letter by letter for the bounce (Phase 5b); screen readers read the name above once. */}
+            <span aria-hidden="true">
+              {[...level.name].map((letter, index) => (
+                <span key={index} data-letter>
+                  {letter}
+                </span>
+              ))}
+            </span>
+          </h3>
+          <p className={cx("journey-scene-line", text.accent)}>{level.scene}</p>
+          <p className="journey-text">{level.copy}</p>
+        </div>
+        <div className="journey-work">
+          <LevelSum sum={level.sum} tone={tone} />
+          {level.abacus === "none" ? null : (
+            <LevelAbacus sum={level.sum} faded={level.abacus === "faded"} />
+          )}
         </div>
       </div>
     </li>

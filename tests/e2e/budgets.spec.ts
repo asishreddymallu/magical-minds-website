@@ -24,6 +24,12 @@ const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
  */
 const HOME_DOCUMENT_BUDGET = 31.4 * KB;
 
+/**
+ * The Journey's motion layer (5b): the scripts its JourneyLoader island asks for once the page has
+ * loaded (docs/PLAN.md, D7). GSAP and Lenis load site-wide before `load`, so this is Journey code alone.
+ */
+const JOURNEY_MOTION_BUDGET = 12 * KB;
+
 /** `next start` leaves smaller responses uncompressed (the `compression` middleware's threshold). */
 const COMPRESSION_THRESHOLD = 1 * KB;
 
@@ -59,6 +65,26 @@ async function homeTransfers(page: Page): Promise<HomeTransfers> {
   });
 }
 
+interface FetchedScript extends Transfer {
+  afterLoad: boolean;
+}
+
+/** Every script the home page fetched, once the network has been quiet for a while after `load`. */
+async function scriptsFetched(page: Page): Promise<FetchedScript[]> {
+  await page.goto("/", { waitUntil: "networkidle" });
+  return page.evaluate(() => {
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((entry) => new URL(entry.name).pathname.endsWith(".js"))
+      .map((entry) => ({
+        path: new URL(entry.name).pathname,
+        encoded: entry.encodedBodySize,
+        decoded: entry.decodedBodySize,
+        afterLoad: entry.startTime >= navigation.loadEventStart,
+      }));
+  });
+}
+
 const kb = (bytes: number) => `${(bytes / KB).toFixed(1)} KB`;
 const total = (transfers: Transfer[]) => transfers.reduce((sum, { encoded }) => sum + encoded, 0);
 
@@ -89,5 +115,28 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
 
     expect(document.encoded, "the document came uncompressed").toBeLessThan(document.decoded);
     expect(document.encoded, `the home document is ${kb(document.encoded)} gz`).toBeLessThanOrEqual(HOME_DOCUMENT_BUDGET);
+  });
+
+  test("the Journey's motion arrives after load, within its own budget", async ({ page }, testInfo) => {
+    // With reduced motion the Journey stays as the server drew it and never asks for its motion, so
+    // what a visit with motion fetches on top of that is the Journey's.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const without = new Set((await scriptsFetched(page)).map(({ path }) => path));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const withMotion = await scriptsFetched(page);
+    await expect(page.locator("#journey[data-live]"), "the Journey came alive").toBeAttached();
+
+    const journey = withMotion.filter(({ path }) => !without.has(path));
+    const bytes = total(journey);
+    testInfo.annotations.push({
+      type: "Journey motion",
+      description: `${kb(bytes)} gz in ${journey.length} scripts: ${journey
+        .map(({ path, encoded, decoded }) => `${path.split("/").pop()} ${kb(encoded)} (${kb(decoded)} raw)`)
+        .join(", ")}`,
+    });
+
+    expect(journey.length, "the Journey fetched no motion").toBeGreaterThan(0);
+    for (const script of journey) expect(script.afterLoad, `${script.path} came before load`).toBe(true);
+    expect(bytes, `the Journey's motion is ${kb(bytes)} gz`).toBeLessThanOrEqual(JOURNEY_MOTION_BUDGET);
   });
 });

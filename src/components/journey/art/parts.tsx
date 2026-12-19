@@ -1,4 +1,4 @@
-import { STAR_SYMBOL_ID } from "../JourneySprite";
+import { STAR_SYMBOL_ID } from "../sprite-ids";
 
 /**
  * Shared pieces of the Journey's flat art (docs/PLAN.md, D11): the child, clouds and stars. Brand
@@ -18,7 +18,8 @@ export interface Pose {
   legs: readonly [readonly [Point, Point], readonly [Point, Point]];
 }
 
-const points = (...list: Point[]) => list.map(([x, y]) => `${x},${y}`).join(" ");
+/** A run of joints as one stroke: "M x y L x y …". Strokes of the same colour share one path. */
+const stroke = (...list: Point[]) => `M${list.map(([x, y]) => `${x} ${y}`).join("L")}`;
 
 /**
  * A simple, neutral child: a pictogram of round-capped limbs and a round head, in one colour. The far
@@ -30,11 +31,9 @@ export function Child({ pose, tone = "navy" }: { pose: Pose; tone?: "navy" | "wh
   const { head, neck, hip, arms, legs } = pose;
   return (
     <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={8}>
-      <polyline className={far} points={points(hip, ...legs[1])} />
-      <polyline className={far} points={points(neck, ...arms[1])} />
-      <polyline className={near} points={points(neck, hip)} strokeWidth={10} />
-      <polyline className={near} points={points(hip, ...legs[0])} />
-      <polyline className={near} points={points(neck, ...arms[0])} />
+      <path className={far} d={stroke(hip, ...legs[1]) + stroke(neck, ...arms[1])} />
+      <path className={near} d={stroke(neck, hip)} strokeWidth={10} />
+      <path className={near} d={stroke(hip, ...legs[0]) + stroke(neck, ...arms[0])} />
       <circle className={tone === "navy" ? "fill-navy-800" : "fill-white"} stroke="none" cx={head[0]} cy={head[1]} r={11} />
     </g>
   );

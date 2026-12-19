@@ -7,7 +7,7 @@
  * the figure keeps its SVG abacus instead.
  */
 import dynamic from "next/dynamic";
-import { Component, type ReactNode } from "react";
+import { QuietBoundary } from "@/components/ui/QuietBoundary";
 import type { AbacusCanvasProps } from "./AbacusCanvas";
 import { nextTask } from "./gpu-tasks";
 
@@ -19,31 +19,10 @@ const AbacusCanvas = dynamic(() => import("three").then(nextTask).then(() => imp
   ssr: false,
 });
 
-interface BoundaryProps {
-  onError: () => void;
-  children: ReactNode;
-}
-
-class CanvasBoundary extends Component<BoundaryProps, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch() {
-    this.props.onError();
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
 export function AbacusLazy(props: AbacusCanvasProps) {
   return (
-    <CanvasBoundary onError={props.onFailed}>
+    <QuietBoundary onError={props.onFailed}>
       <AbacusCanvas {...props} />
-    </CanvasBoundary>
+    </QuietBoundary>
   );
 }

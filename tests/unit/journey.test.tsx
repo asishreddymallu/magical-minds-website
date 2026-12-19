@@ -53,14 +53,17 @@ function markedRods(svg: SVGSVGElement): number[] {
   );
 }
 
-/** The rod whose upper bead is the red one, from where that bead is drawn. */
+/**
+ * The rod whose upper bead is the red one. The Journey's beads are placed by the sprite's stylesheet
+ * (bead-css.ts), rod by rod with five beads each, so a bead's rod is its place among them.
+ */
 function redRod(svg: SVGSVGElement): number | undefined {
-  const red = svg.querySelectorAll("use.fill-red");
+  const beads = [...svg.querySelectorAll(".journey-beads > use")];
+  expect(beads).toHaveLength(JOURNEY_ABACUS_RODS * 5);
+  const red = beads.flatMap((bead, index) => (bead.classList.contains("fill-red") ? [index] : []));
   expect(red).toHaveLength(1);
-  const x = Number(red[0].getAttribute("x"));
-  return Array.from({ length: JOURNEY_ABACUS_RODS }, (_, rod) => rod).find(
-    (rod) => Math.abs(x - rodCentreX(rod, JOURNEY_ABACUS_RODS)) < 1e-3,
-  );
+  expect(red[0] % 5, "the red bead is an upper bead").toBe(0);
+  return red[0] / 5;
 }
 
 const WITH_ABACUS = LEVELS.filter((level) => level.abacus !== "none");

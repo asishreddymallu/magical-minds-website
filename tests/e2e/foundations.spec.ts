@@ -296,3 +296,112 @@ test.describe("reveal pattern without JavaScript", () => {
     expect((await wordPoses(page)).every(isFinalPose)).toBe(true);
   });
 });
+
+/** One level's gold line, as painted: its piece above the badge and its piece below. */
+interface LinePiece {
+  level: string;
+  /** The level has a piece above its badge (not the first) and below it (not the last). */
+  hasAbove: boolean;
+  hasBelow: boolean;
+  /** How far the piece above is slid up, in px (0: all of it shows; the badge's top: none of it). */
+  hiddenAbove: number;
+  /** The badge's top, in px from the level's top: the length of the piece above. */
+  badgeTop: number;
+  /** How much of the piece below is grown (0 to 1; its transform is a scale from the badge). */
+  grownBelow: number;
+  /** Where the piece below ends, in px from the level's top (the level clips it at its height), and that height. */
+  drawnTo: number;
+  height: number;
+}
+
+/** Every level's gold line (the first level has no piece above it, the last none below). */
+const linePieces = (page: import("@playwright/test").Page): Promise<LinePiece[]> =>
+  page.locator(".journey-level").evaluateAll((levels) =>
+    levels.map((level) => {
+      const badge = level.querySelector(".journey-badge")!;
+      const matrix = (transform: string) => new DOMMatrix(transform === "none" ? "" : transform);
+      const above = getComputedStyle(badge, "::before");
+      const below = getComputedStyle(badge, "::after");
+      const box = level.getBoundingClientRect();
+      const [hasAbove, hasBelow] = [above.content !== "none", below.content !== "none"];
+      const grownBelow = hasBelow ? matrix(below.transform).d : 1;
+      return {
+        level: level.id,
+        hasAbove,
+        hasBelow,
+        hiddenAbove: hasAbove ? -matrix(above.transform).m42 : 0,
+        badgeTop: badge.getBoundingClientRect().top - box.top,
+        grownBelow,
+        drawnTo: badge.getBoundingClientRect().bottom - box.top + grownBelow * Number.parseFloat(below.height),
+        height: box.height,
+      };
+    }),
+  );
+
+const isUndrawn = (piece: LinePiece) =>
+  (!piece.hasAbove || piece.hiddenAbove >= piece.badgeTop - 0.5) && (!piece.hasBelow || piece.grownBelow === 0);
+const isWhole = (piece: LinePiece) => piece.hiddenAbove === 0 && piece.grownBelow === 1;
+
+test.describe("scrubbed reveal (start pose in CSS), on the phone's gold line", () => {
+  test.skip(({ isMobile }) => !isMobile, "Below 1024px; from there the line is whole until 5c");
+
+  test("paints every level's line undrawn before any JavaScript runs", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route(SCRIPT_CHUNKS, (route) => route.abort());
+    await page.goto("/");
+
+    await expect(page.locator("html")).not.toHaveAttribute("data-hydrated", "true");
+    const pieces = await linePieces(page);
+    expect(pieces).toHaveLength(8);
+    expect(pieces.filter((piece) => !isUndrawn(piece))).toEqual([]);
+  });
+
+  test("the scroll draws a level's line down to its foot, and undraws it on the way back", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await waitForReady(page);
+    await expect(page.locator("#journey[data-live]")).toBeAttached();
+    const pieceOf = async (index: number) => (await linePieces(page))[index];
+    const middle = 3;
+    expect(isUndrawn(await pieceOf(middle)), "below the screen, it waits undrawn").toBe(true);
+
+    // The level's foot above the reach line (60% down the screen), which draws its line all the way.
+    const rest = await page.evaluate((index) => {
+      const level = document.querySelectorAll(".journey-level")[index];
+      return Math.round(window.scrollY + level.getBoundingClientRect().bottom - window.innerHeight * 0.5);
+    }, middle);
+    await page.evaluate((y) => window.scrollTo(0, y), rest);
+    await expect.poll(async () => (await pieceOf(middle)).hiddenAbove).toBeLessThan(0.5);
+    await expect.poll(async () => {
+      const piece = await pieceOf(middle);
+      return piece.drawnTo - piece.height;
+    }).toBeGreaterThanOrEqual(0);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(async () => isUndrawn(await pieceOf(middle))).toBe(true);
+  });
+
+  test("reduced motion gets the whole line from the first paint, and keeps it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route(SCRIPT_CHUNKS, (route) => route.abort());
+    await page.goto("/");
+    expect((await linePieces(page)).every(isWhole)).toBe(true);
+    await page.unroute(SCRIPT_CHUNKS);
+
+    await page.goto("/");
+    await waitForHydration(page);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
+    await page.waitForTimeout(500);
+    expect((await linePieces(page)).every(isWhole)).toBe(true);
+  });
+});
+
+test.describe("scrubbed reveal without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test.skip(({ isMobile }) => !isMobile, "Below 1024px");
+
+  test("visitors without scripts see the whole line", async ({ page }) => {
+    await page.goto("/");
+    expect((await linePieces(page)).every(isWhole)).toBe(true);
+  });
+});

@@ -2,13 +2,15 @@ import type { Page, TestInfo } from "@playwright/test";
 import { JOURNEY_END_ID, JOURNEY_ID, STARS_ID } from "../../src/content/journey";
 import { expect, test } from "./fixtures";
 import { waitForFonts, waitForReady } from "./helpers";
-import { LEVELS, scrollToTopOf } from "./journey-helpers";
+import { LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToTopOf } from "./journey-helpers";
 
 /**
  * Review screenshots of the Journey (docs/PLAN.md, Phase 5a): the intro, each level where a visitor
  * scrolls to it (its top at the top of the screen), JourneyEnd, and where the night toggle lands.
- * With motion, with reduced motion and with JavaScript off, per viewport (project). Saved to
- * screenshots/phase-<PHASE>/ (gitignored).
+ * With motion, with reduced motion and with JavaScript off, per viewport (project). Phase 5b adds the
+ * live Journey: each level reached (at rest, its foot on the foot of the screen), on a 768px tablet
+ * too, mid-steps on phones, and the end of the home page. Saved to screenshots/phase-<PHASE>/
+ * (gitignored).
  */
 const PHASE = process.env.PHASE ?? "5a";
 const shot = (name: string, testInfo: TestInfo, setting: string) =>
@@ -56,4 +58,84 @@ test("screenshot where the night toggle lands", async ({ page }, testInfo) => {
     .toBeLessThan(1);
   await expect(page.getByRole("button", { name: "Back to daylight" })).toBeVisible();
   await page.screenshot({ path: shot("toggle-landing", testInfo, "no-preference") });
+});
+
+/** Waits for the live Journey, then for a reached level to settle: its answer decoded, its burst gone. */
+async function settleReached(page: Page, slug: string): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((id) => {
+        const answer = document.querySelector(`#${id} [data-answer]`);
+        return !answer || getComputedStyle(answer, "::after").content === "none";
+      }, slug),
+    )
+    .toBe(true);
+  await expect(page.locator(".journey-burst")).toHaveCount(0);
+  await page.waitForTimeout(400);
+}
+
+/** Scrolls through the Journey as a reader would, photographing each level once it is reached and at rest. */
+async function photographReached(page: Page, name: (index: number, slug: string) => string): Promise<void> {
+  await page.goto("/");
+  await waitForReady(page);
+  await expect(page.locator(`#${JOURNEY_ID}[data-live]`)).toBeAttached();
+  for (const [index, level] of LEVELS.entries()) {
+    await scrollGradually(page, await restScrollY(page, level.slug), 36);
+    await settleReached(page, level.slug);
+    await page.screenshot({ path: name(index, level.slug) });
+  }
+}
+
+test("screenshot each level reached, at rest", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await photographReached(page, (index, slug) => shot(`reached-${index + 1}-${slug}`, testInfo, "live"));
+});
+
+test.describe("on a 768px tablet", () => {
+  test.skip(({ isMobile }) => !isMobile, "One touch tablet is enough");
+
+  test("screenshot each level reached, at rest", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await photographReached(page, (index, slug) => `screenshots/phase-${PHASE}/journey-reached-${index + 1}-${slug}-tablet-768-live.png`);
+  });
+});
+
+test.describe("mid-steps on a phone", () => {
+  test.skip(({ isMobile }) => !isMobile, "Phones (375px)");
+
+  test("screenshot each abacus half way through its steps", async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.goto("/");
+    await waitForReady(page);
+    await expect(page.locator(`#${JOURNEY_ID}[data-live]`)).toBeAttached();
+    for (const level of LEVELS_WITH_ABACUS) {
+      // Half way from the work's top entering the screen to the level at rest (level-effects.ts).
+      const middle = await page.evaluate((id) => {
+        const work = document.querySelector(`#${id} .journey-work`)!;
+        const level = document.getElementById(id)!;
+        const start = window.scrollY + work.getBoundingClientRect().top - window.innerHeight;
+        const rest = window.scrollY + level.getBoundingClientRect().bottom - window.innerHeight;
+        return Math.round((start + rest) / 2);
+      }, level.slug);
+      await scrollGradually(page, middle, 36);
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: shot(`mid-steps-${LEVELS.indexOf(level) + 1}-${level.slug}`, testInfo, "live") });
+    }
+  });
+});
+
+test("screenshot the end of the home page: JourneyEnd, then the footer", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await waitForReady(page);
+  // JourneyEnd's foot at the middle of the screen, the footer's top below it.
+  await page.evaluate((id) => {
+    const end = document.getElementById(id)!;
+    window.scrollTo(0, window.scrollY + end.getBoundingClientRect().bottom - window.innerHeight / 2);
+  }, JOURNEY_END_ID);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: shot("end-to-footer", testInfo, "no-preference") });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: shot("page-foot", testInfo, "no-preference") });
 });

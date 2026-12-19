@@ -64,7 +64,8 @@ export async function abacusDrawingValue(svg: Locator): Promise<number> {
   const centres = await svg.evaluate((drawing: SVGSVGElement) => {
     const toDrawing = drawing.getScreenCTM()?.inverse();
     if (!toDrawing) throw new Error("The SVG abacus is not rendered");
-    return [...drawing.querySelectorAll("use[data-bead]")].map((bead) => {
+    // The hero marks its beads; a Journey abacus's are the children of its beads group (bead-css.ts).
+    return [...drawing.querySelectorAll("use[data-bead], .journey-beads > use")].map((bead) => {
       const box = bead.getBoundingClientRect();
       return new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(toDrawing).y;
     });

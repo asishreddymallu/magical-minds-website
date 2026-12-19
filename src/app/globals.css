@@ -464,11 +464,21 @@
  * colour sits on one solid sky (tests/unit/journey-contrast.test.ts checks each pair).
  */
 @layer components {
+  /*
+   * The rail (the badge's width; the gold line runs through its centre) and its gap are decoration, so
+   * they are in px and keep their size when the visitor enlarges text: in rem, 200% text on a 320px
+   * phone left the sum 120px, and its answer ran off the screen.
+   * Below 1024px a level keeps clear of the floating WhatsApp button (WhatsAppButton.tsx: 3.5rem tall,
+   * 1rem or the safe area above the bottom) with 1rem to spare. A level rests with its bottom at the
+   * screen's bottom (a link lands it there too: it is a screen tall), so there the button sits in this
+   * padding, under no abacus and no sum.
+   */
   .journey {
-    --journey-rail: 2.75rem; /* the badge's width; the gold line runs through its centre */
-    --journey-gap: 1rem;
+    --journey-rail: 44px;
+    --journey-gap: 16px;
     --journey-line: 3px;
     --journey-band: 4rem; /* the fade between two skies, inside the top padding */
+    --journey-clear-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem + 1rem);
   }
 
   .journey-intro {
@@ -501,7 +511,7 @@
     display: grid;
     align-items: center;
     min-height: 100svh;
-    padding-block: 6rem 3rem;
+    padding-block: 6rem var(--journey-clear-bottom);
     background-color: var(--sky);
     background-image: linear-gradient(var(--sky-from), var(--sky) var(--journey-band));
     scroll-margin-top: -6rem;
@@ -660,9 +670,33 @@
   }
 
   .journey-answer {
+    position: relative;
     display: inline-block;
     padding: 0.15em 0.55em;
     border-radius: 9999px;
+    /* Until its level is solved the live Journey shows "?" in the answer's own width (level-effects.ts). */
+    -webkit-text-fill-color: var(--answer-ink, currentColor);
+
+    &::after {
+      content: var(--answer-veil, none);
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      -webkit-text-fill-color: currentColor;
+    }
+
+    /*
+     * Forced colours (Windows contrast themes) repaint text and pills in the theme's colours: the
+     * answer, never the veil. The text fill is not forced, so it takes the theme's text colour here.
+     */
+    @media (forced-colors: active) {
+      -webkit-text-fill-color: CanvasText;
+
+      &::after {
+        content: none;
+      }
+    }
   }
 
   /*
@@ -691,10 +725,49 @@
     box-shadow: var(--shadow-glow);
   }
 
+  /*
+   * Tablets (768–1023px, mostly portrait): the scene wide across the top, then the copy and the sum with
+   * its abacus side by side, so a tall screen holds the level without the phone's long single column.
+   * The level is shorter than a portrait screen, and starts at the top of it rather than in the
+   * middle: centred, its badge sat below the reach line (60% down) when the level came to rest, so
+   * the level was solved before its badge was reached and the gold line stopped short of it.
+   */
+  @media (width >= 48rem) and (width < 64rem) {
+    .journey {
+      --journey-gap: 32px;
+    }
+
+    .journey-level {
+      align-items: start;
+    }
+
+    .journey-level-grid {
+      grid-template-columns: var(--journey-rail) minmax(0, 6fr) minmax(0, 5fr);
+      grid-template-areas:
+        ".     scene scene"
+        "badge copy  work";
+      align-items: start;
+      row-gap: 2rem;
+    }
+
+    .journey-scene {
+      max-height: min(34svh, 22rem);
+    }
+
+    .journey-text {
+      font-size: var(--text-body-lg);
+      line-height: var(--text-body-lg--line-height);
+    }
+
+    .journey-work {
+      padding-top: 0.25rem;
+    }
+  }
+
   @media (width >= 64rem) {
     .journey {
-      --journey-rail: 3.5rem;
-      --journey-gap: 2.5rem;
+      --journey-rail: 56px;
+      --journey-gap: 40px;
     }
 
     .journey-intro {
@@ -732,6 +805,64 @@
     .journey-abacus {
       width: min(100%, 19rem);
     }
+  }
+
+  /*
+   * The live Journey (docs/PLAN.md, Phase 5b; src/components/journey/live/). The motion chunk writes
+   * only transforms, opacity and custom properties (and moves the abacus's red bead), through GSAP
+   * or with a cleanup of its own, so reverting it (reduced motion switching on, leaving the page)
+   * restores the final state above.
+   *   Below 1024px the gold line draws itself as the visitor scrolls (phone-line.ts). It is the one
+   *   start pose CSS holds from the first paint (the reveal pattern): a slow or failed chunk only loses
+   *   the line, and nothing drawn is ever seen to undraw. Each level draws its piece above the badge by
+   *   sliding it down into view (--line-in, a length up to 0), and its piece below by growing it
+   *   (--line-out, a scale up to the share of the piece the level shows).
+   *   The beads glide between steps (--bead-glide, set while live), with the bead slide's ease.
+   *   A burst's stars (star-burst.ts) fly out from the middle of the badge.
+   */
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    /* Not once the motion has failed (data-static, journey-static.ts): the static Journey is whole. */
+    @media (width < 64rem) {
+      .journey:not([data-static]) .journey-badge::before {
+        transform: translateY(var(--line-in, -400svh));
+      }
+
+      .journey:not([data-static]) .journey-badge::after {
+        transform-origin: top;
+        transform: scaleY(var(--line-out, 0));
+      }
+    }
+
+    .journey-beads > use {
+      transition: transform var(--bead-glide, 0s) var(--ease-in-out);
+    }
+  }
+
+  .journey-burst {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    margin: -6px;
+    pointer-events: none;
+  }
+
+  /* A heading's text, which rises into it from below (reveal.ts). Its own block, so it moves as one. */
+  .journey-rise {
+    display: block;
+  }
+}
+
+/*
+ * The footer's "Ready to see the magic?" strip asks for a demo. A page that ends with a demo call of
+ * its own (the home page's JourneyEnd, marked data-ends-with-demo) would show the two back to back,
+ * so there the footer leaves it out. Every other page keeps it. In the utilities layer, so it outranks
+ * the strip's own `flex` class.
+ */
+@layer utilities {
+  main:has([data-ends-with-demo]) ~ footer [data-footer-cta] {
+    display: none;
   }
 }
 

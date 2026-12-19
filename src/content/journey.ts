@@ -27,6 +27,14 @@ export const JOURNEY = {
   sumLabel: "The sum",
 } as const;
 
+/**
+ * What screen readers hear, politely and once, when the visitor scrolls a level's badge into reach
+ * (Phase 5b): "Level 3 reached: Riders".
+ */
+export function reachedAnnouncement(number: number, name: string): string {
+  return `${JOURNEY.levelLabel} ${number} reached: ${name}`;
+}
+
 export const JOURNEY_END = {
   heading: "Your child's journey starts here",
   body: "Book a free demo class. We will find the right starting level for your child.",

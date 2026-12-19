@@ -5,7 +5,7 @@ import { contrastRatio } from "../unit/helpers/contrast";
 import { abacusDrawingValue } from "./abacus-helpers";
 import { expect, test } from "./fixtures";
 import { pixelAt, waitForFonts, waitForReady } from "./helpers";
-import { answerOnRods, boxOf, LEVELS, LEVELS_WITH_ABACUS, navbarBottom, rgbToHex, scrollToTopOf } from "./journey-helpers";
+import { answerOnRods, boxOf, LEVELS, navbarBottom, rgbToHex, scrollToRest, scrollToTopOf } from "./journey-helpers";
 
 /**
  * The static Journey (docs/PLAN.md, Phase 5a): every level complete in its final state, each on its
@@ -26,6 +26,8 @@ const TAP_TARGET_PX = 44;
 const LARGE_TEXT = "200%";
 /** The smallest phone screen the site is laid out for: there a level outgrows the screen. */
 const SMALL_PHONE = { width: 320, height: 568 };
+/** A star of the burst a badge gives when its level is reached (live/star-burst.ts): gold, and gone within a second. */
+const BURST_STAR = ".journey-burst";
 
 /** How many lines each level's name takes, in order: the heights its letters sit at. */
 const nameLines = (page: Page) =>
@@ -51,20 +53,24 @@ const overhangs = (page: Page) =>
 const isGold = ([r, g, b]: [number, number, number]) =>
   [r - GOLD[0], g - GOLD[1], b - GOLD[2]].every((difference) => Math.abs(difference) <= GOLD_TOLERANCE);
 
-/** Every level as a visitor reads it: name, copy, the written sum with its answer, and the abacus. */
+/**
+ * Every level as a visitor reads it where it rests (its bottom on the screen's, where the live Journey
+ * solves its sum): name, copy, the written sum with its answer showing, and the abacus at the answer.
+ */
 async function expectEveryLevelComplete(page: Page): Promise<void> {
   for (const level of LEVELS) {
     const item = page.locator(`li#${level.slug}`);
-    await item.scrollIntoViewIfNeeded();
+    await scrollToRest(page, level.slug);
     await expect(item.getByRole("heading", { level: 3, name: level.name })).toBeVisible();
     await expect(item.getByText(level.copy)).toBeVisible();
     await expect(item.locator(".journey-sum [aria-hidden='true']")).toHaveText(`${writeQuestion(level.sum)} = ${writeAnswer(level.sum)}`);
     await expect(item.locator("[data-answer]")).toBeVisible();
-  }
-  for (const level of LEVELS_WITH_ABACUS) {
-    const drawing = page.locator(`li#${level.slug} .journey-abacus svg`);
-    await drawing.scrollIntoViewIfNeeded();
-    expect(await abacusDrawingValue(drawing), `${level.name}'s abacus`).toBe(answerOnRods(level));
+    // The answer's "?" veil (live Journey only) is gone.
+    await expect.poll(() => item.locator("[data-answer]").evaluate((answer) => getComputedStyle(answer, "::after").content)).toBe("none");
+    if (level.abacus !== "none") {
+      const drawing = item.locator(".journey-abacus svg");
+      await expect.poll(() => abacusDrawingValue(drawing), { message: `${level.name}'s abacus` }).toBe(answerOnRods(level));
+    }
   }
 }
 
@@ -159,6 +165,7 @@ test.describe("the static Journey", () => {
       await scrollToTopOf(page, level.slug);
       await page.evaluate(() => window.scrollBy(0, -window.innerHeight / 2));
       await expect.poll(() => page.evaluate((slug) => Math.round(document.getElementById(slug)!.getBoundingClientRect().top), level.slug)).toBeGreaterThan(0);
+      await expect(page.locator(BURST_STAR), "a reached badge's stars, still flying").toHaveCount(0);
       const boundary = await page.evaluate((slug) => document.getElementById(slug)!.getBoundingClientRect().top, level.slug);
       const [above, below] = [await pixelAt(page, x, Math.round(boundary) - 3), await pixelAt(page, x, Math.round(boundary) + 3)];
       if (index === 0) {
@@ -172,6 +179,7 @@ test.describe("the static Journey", () => {
 
     // …and ends at the last badge.
     await scrollToTopOf(page, STARS_ID);
+    await expect(page.locator(BURST_STAR)).toHaveCount(0);
     const lastBadge = await boxOf(page, `#${STARS_ID} .journey-badge`);
     expect(isGold(await pixelAt(page, x, Math.round(lastBadge.top) - 6)), "above the last badge").toBe(true);
     expect(isGold(await pixelAt(page, x, Math.round(lastBadge.bottom) + 6)), "below the last badge").toBe(false);
@@ -303,6 +311,88 @@ test.describe("landing on a link to the Journey", () => {
         // A level's link shows its own sky from the top of the screen, not the level above's.
         await expect.poll(async () => Math.abs((await boxOf(page, `#${landing.id}`)).top)).toBeLessThan(1);
       }
+    });
+  }
+});
+
+test.describe("the static Journey on a 320px phone at 200% text", () => {
+  test.skip(({ isMobile }) => !isMobile, "The phone layout");
+
+  test("keeps every word on screen, the Achievers' 10.25 included", async ({ page }) => {
+    await page.setViewportSize(SMALL_PHONE);
+    await page.goto("/");
+    await waitForReady(page);
+    const nameSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".journey-name")!).fontSize));
+    const normalSize = await nameSize();
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, LARGE_TEXT);
+    await expect.poll(nameSize).toBe(normalSize * 2);
+    expect(await overhangs(page)).toEqual([]);
+  });
+});
+
+test.describe("the floating WhatsApp button beside a resting level", () => {
+  test.skip(({ isMobile }) => !isMobile, "Phones and tablets (below 1024px), where a level keeps clear of it");
+
+  const SCREENS = [
+    { width: 320, height: 568 },
+    { width: 375, height: 812 },
+    { width: 412, height: 915 },
+    { width: 768, height: 1024 },
+  ];
+
+  /** The parts of a level the button covers: its abacus, its written sum or its answer. */
+  const covered = (page: Page, id: string) =>
+    page.evaluate((target) => {
+      const button = document.querySelector("[data-whatsapp-button]");
+      if (!button) return null;
+      const box = button.getBoundingClientRect();
+      const level = document.getElementById(target)!;
+      const parts = [level.querySelector(".journey-abacus"), level.querySelector(".journey-sum > [aria-hidden='true']"), level.querySelector("[data-answer]")];
+      return parts.flatMap((part) =>
+        part && [...part.getClientRects()].some((rect) => rect.left < box.right && box.left < rect.right && rect.top < box.bottom && box.top < rect.bottom)
+          ? [part.className || part.tagName]
+          : [],
+      );
+    }, id);
+
+  for (const screen of SCREENS) {
+    test(`covers no abacus and no sum at ${screen.width}×${screen.height}`, async ({ page }) => {
+      await page.setViewportSize(screen);
+      await page.goto("/");
+      await waitForReady(page);
+      let shown = 0;
+      for (const level of LEVELS) {
+        await scrollToRest(page, level.slug);
+        // The button keeps out of CTA zones, which may touch the first and last levels' edges.
+        await page.waitForTimeout(150);
+        if ((await covered(page, level.slug)) === null) continue;
+        shown += 1;
+        await expect.poll(() => covered(page, level.slug), { message: level.name }).toEqual([]);
+      }
+      expect(shown, "levels resting with the button on screen").toBeGreaterThanOrEqual(LEVELS.length - 2);
+    });
+  }
+});
+
+test.describe("the footer's demo strip", () => {
+  const FOOTER_CTA = "footer [data-footer-cta]";
+
+  test("is left out on the home page, which ends with JourneyEnd's own demo call", async ({ page }) => {
+    await page.goto("/");
+    await waitForReady(page);
+    await expect(page.locator(`#${JOURNEY_END_ID}`).getByRole("link", { name: JOURNEY_END.primaryCta.label })).toBeAttached();
+    await expect(page.locator(FOOTER_CTA)).toBeAttached();
+    await expect(page.locator(FOOTER_CTA)).toBeHidden();
+  });
+
+  for (const path of ["/about", "/programs", "/competitions", "/gallery", "/faq", "/contact"]) {
+    test(`stays on ${path}`, async ({ page }) => {
+      await page.goto(path);
+      await waitForReady(page);
+      await expect(page.locator(FOOTER_CTA)).toBeVisible();
+      await expect(page.locator(FOOTER_CTA).getByRole("heading", { name: "Ready to see the magic?" })).toBeVisible();
     });
   }
 });
