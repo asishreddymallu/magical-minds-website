@@ -12,9 +12,17 @@ const { capture } = studio;
 const lights = vi.hoisted(() => ({ drawStudio: vi.fn(), prefilterStudio: vi.fn() }));
 vi.mock("./studio-lights", () => lights);
 
-const { startWarmUp } = await import("./AbacusCanvas");
+const { createWarmUpRunner, startWarmUp } = await import("./AbacusCanvas");
 
 type WarmUpTarget = Parameters<typeof startWarmUp>[0];
+
+/** One set of parts, as scene-parts.ts builds them: five meshes, three programs to warm. */
+function makeParts() {
+  const mesh = (name: string) => ({ name, visible: true });
+  const meshes = ["panel", "frame", "rods", "marks", "beads"].map(mesh);
+  const [panel, frame, rods] = meshes;
+  return { meshes, warmUpOrder: [frame, rods, panel] } as unknown as AbacusParts;
+}
 
 function fakeRenderer(overrides: Record<string, unknown> = {}) {
   return {
@@ -28,10 +36,7 @@ function fakeRenderer(overrides: Record<string, unknown> = {}) {
 }
 
 function setup(renderer = fakeRenderer()) {
-  const mesh = (name: string) => ({ name, visible: true });
-  const meshes = ["panel", "frame", "rods", "marks", "beads"].map(mesh);
-  const [panel, frame, rods] = meshes;
-  const parts = { meshes, warmUpOrder: [frame, rods, panel] } as unknown as AbacusParts;
+  const parts = makeParts();
   const target = { gl: renderer, scene: {}, camera: {}, parts } as unknown as WarmUpTarget;
   return { renderer, parts, target, onReady: vi.fn(), onFailed: vi.fn() };
 }
@@ -161,5 +166,72 @@ describe("startWarmUp", () => {
 
     expect(onFailed).not.toHaveBeenCalled();
     expect(onReady).not.toHaveBeenCalled();
+  });
+});
+
+describe("createWarmUpRunner", () => {
+  function runnerSetup(renderer = fakeRenderer()) {
+    const onReady = vi.fn();
+    const onFailed = vi.fn();
+    const base = { gl: renderer, scene: {}, camera: {} } as unknown as Omit<WarmUpTarget, "parts">;
+    return { renderer, onReady, onFailed, runner: createWarmUpRunner(base, onReady, onFailed) };
+  }
+  const compiled = (renderer: ReturnType<typeof fakeRenderer>) => renderer.compileAsync.mock.calls.map((call: unknown[]) => call[0]);
+
+  it("starts again with new parts that arrive mid-way (rods across 768px, a new pointer), warming only those", async () => {
+    let finishFirst = () => {};
+    const compileAsync = vi
+      .fn((): Promise<void> => Promise.resolve())
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirst = resolve)));
+    const { renderer, runner, onReady, onFailed } = runnerSetup(fakeRenderer({ compileAsync }));
+    const first = makeParts();
+    const second = makeParts();
+
+    runner.warm(first);
+    await settle();
+    runner.warm(second);
+    finishFirst();
+    await settle();
+
+    expect(compiled(renderer)).toEqual([first.warmUpOrder[0], ...second.warmUpOrder]);
+    expect(first.meshes.every((mesh) => mesh.visible)).toBe(true);
+    expect(second.meshes.every((mesh) => mesh.visible)).toBe(true);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("keeps a finished warm-up when new parts come later: they reuse its programs", async () => {
+    const { renderer, runner, onReady } = runnerSetup();
+
+    runner.warm(makeParts());
+    await settle();
+    runner.warm(makeParts());
+    await settle();
+
+    expect(renderer.compileAsync).toHaveBeenCalledTimes(3);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(capture.dispose).not.toHaveBeenCalled();
+  });
+
+  it("does nothing more for the parts it is already warming", async () => {
+    const { renderer, runner } = runnerSetup();
+    const parts = makeParts();
+
+    runner.warm(parts);
+    runner.warm(parts);
+    await settle();
+
+    expect(renderer.compileAsync).toHaveBeenCalledTimes(3);
+    expect(lights.drawStudio).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the studio capture when disposed", async () => {
+    const { runner } = runnerSetup();
+    runner.warm(makeParts());
+    await settle();
+
+    runner.dispose();
+
+    expect(capture.dispose).toHaveBeenCalledTimes(1);
   });
 });

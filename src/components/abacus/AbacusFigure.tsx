@@ -128,6 +128,10 @@ export function AbacusFigure(props: AbacusFigureProps) {
     if (intro === "pending") dispatch({ type: "intro", value: introValue });
     setIntro("done");
   }
+  // The canvas closed on purpose (reduced motion or a low-end switch turned on): a playing intro ends
+  // on its number, and if the abacus comes back live, a new canvas fades in over the SVG like the first.
+  if (!live && intro === "playing") setIntro("done");
+  if (!live && !failed && canvas !== "waiting") setCanvas("waiting");
   const stage = useRef<HTMLDivElement>(null);
   const visibleRatio = useVisibleRatio(stage);
   const tabVisible = useTabVisible();
@@ -153,10 +157,21 @@ export function AbacusFigure(props: AbacusFigureProps) {
     setIntro("done");
   }, []);
   const onTap = useCallback((hit: BeadHit) => visitorChange({ type: "tap", rod: hit.rod, bead: hit.bead }), [visitorChange]);
-  const onCommand = useCallback((command: KeyCommand) => visitorChange({ type: "command", command }), [visitorChange]);
+  // ←/→ only move the focus: just the keys that move beads are the visitor's change, ending the intro.
+  const onCommand = useCallback(
+    (command: KeyCommand) => {
+      if (command.kind === "moveFocus") dispatch({ type: "command", command });
+      else visitorChange({ type: "command", command });
+    },
+    [visitorChange],
+  );
   const onFocusRod = useCallback((rod: number) => dispatch({ type: "focusRod", rod }), []);
   const onReady = useCallback(() => setCanvas((current) => (current === "waiting" ? "ready" : current)), []);
-  const onFailed = useCallback(() => setCanvas("failed"), []);
+  // A canvas reports only while it is meant to be live: one closed on purpose has not failed.
+  const liveNow = useRef(live);
+  const onFailed = useCallback(() => {
+    if (liveNow.current) setCanvas("failed");
+  }, []);
   // The readout carries the number, so it is where the focus goes when the rods leave.
   const caption = useRef<HTMLElement>(null);
   const onFocusLost = useCallback(() => caption.current?.focus(), []);
@@ -180,6 +195,7 @@ export function AbacusFigure(props: AbacusFigureProps) {
   useLayoutEffect(() => {
     runningNow.current = running;
     rodsNow.current = state.rods;
+    liveNow.current = live;
   });
   useLayoutEffect(() => {
     const before = previous.current;
@@ -199,12 +215,15 @@ export function AbacusFigure(props: AbacusFigureProps) {
     if (!failed && before.rods.length === state.rods.length) animator.slideTo(state.rods);
   }, [state, animator, failed]);
 
-  // WebGL failed during the intro: it ends at once, so the readout shows the number the SVG does.
+  // The canvas went (WebGL failed, or reduced motion or a low-end switch turned on) during the intro:
+  // it ends at once, so the readout shows the number the SVG does, and the beads wait at rest on it
+  // for a canvas that may come back.
   useLayoutEffect(() => {
-    if (!failed) return;
+    if (live) return;
     cutIntro(introTimeline.current, digits.current, rodsNow.current);
     introTimeline.current = null;
-  }, [failed]);
+    animator.jumpTo(rodsNow.current);
+  }, [live, animator]);
 
   // Off screen or in a hidden tab, the intro waits.
   useEffect(() => {

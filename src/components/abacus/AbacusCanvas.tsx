@@ -12,11 +12,12 @@
  *   (drawn, then prefiltered), then one shader program per step, compiled in the background where
  *   the GPU can and drawn once while the canvas is still invisible, waiting for the GPU between
  *   steps instead of blocking the page. `onReady` fires once the first full frame is drawn.
- * - Off screen or in a hidden tab, `running` is false and nothing renders. A lost context reports
- *   failure, and the SVG under the canvas takes over, at the same number.
+ * - Off screen or in a hidden tab, `running` is false and nothing renders. A context lost while the
+ *   canvas is on the page reports failure, and the SVG under the canvas takes over, at the same number
+ *   (use-context-loss.ts: the context lost when the canvas is closed on purpose is no failure).
  */
 import { Canvas, useThree, type RootState } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { NeutralToneMapping, WebGLRenderer, type WebGLRendererParameters, type WebGLRenderTarget } from "three";
 import type { MotionMode } from "@/lib/abacus/camera-motion";
 import { fitScale } from "@/lib/abacus/framing";
@@ -28,6 +29,7 @@ import type { BeadAnimator } from "./bead-animator";
 import { gpuIdle, nextTask } from "./gpu-tasks";
 import { buildAbacusParts, type AbacusParts } from "./scene-parts";
 import { drawStudio, prefilterStudio } from "./studio-lights";
+import { useContextLossReporter } from "./use-context-loss";
 
 // Before any canvas exists (docs/PLAN.md, D4).
 quietThreeConsole();
@@ -158,6 +160,56 @@ export function startWarmUp(target: WarmUpTarget, onReady: () => void, onFailed:
   };
 }
 
+export interface WarmUpRunner {
+  /**
+   * Warms these parts, unless the warm-up is done. New parts before then (rods across 768px, a new
+   * pointer) cancel the warm-up under way and start it again on them, so none of their shader
+   * programs is left to compile on the main thread later. Parts after it reuse its programs.
+   */
+  warm(parts: AbacusParts): void;
+  /** Stops a warm-up under way and frees the studio capture. */
+  dispose(): void;
+}
+
+/** One renderer's warm-up, across the parts it is given (startWarmUp does each run). */
+export function createWarmUpRunner(
+  renderer: Omit<WarmUpTarget, "parts">,
+  onReady: () => void,
+  onFailed: () => void,
+): WarmUpRunner {
+  let warming: AbacusParts | null = null;
+  let cancel: (() => void) | null = null;
+  let ready = false;
+  return {
+    warm(parts) {
+      if (ready || parts === warming) return;
+      warming = parts;
+      cancel?.();
+      cancel = startWarmUp(
+        { ...renderer, parts },
+        () => {
+          ready = true;
+          onReady();
+        },
+        onFailed,
+      );
+    },
+    dispose() {
+      cancel?.();
+      cancel = null;
+    },
+  };
+}
+
+/** The latest props, for effects that must not run again when they change. */
+function useLatest<T>(value: T): RefObject<T> {
+  const latest = useRef(value);
+  useLayoutEffect(() => {
+    latest.current = value;
+  });
+  return latest;
+}
+
 /**
  * The scene's meshes. The first ones are built in a task of their own, before the canvas mounts:
  * lathing the beads and bevelling the frame is a good part of a long task on a slow phone. Crossing
@@ -200,13 +252,8 @@ function SceneRoot(props: SceneRootProps) {
   const invalidate = useThree((state) => state.invalidate);
   const rodCount = rods.length;
   const [ready, setReady] = useState(false);
-  const onReadyRef = useRef(onReady);
-  const onFailedRef = useRef(onFailed);
-
-  useLayoutEffect(() => {
-    onReadyRef.current = onReady;
-    onFailedRef.current = onFailed;
-  });
+  const latest = useLatest({ onReady, onFailed, animator, activeRod });
+  const runner = useRef<WarmUpRunner | null>(null);
 
   useLayoutEffect(() => {
     if (size.width <= 0 || size.height <= 0) return;
@@ -216,24 +263,29 @@ function SceneRoot(props: SceneRootProps) {
     invalidate();
   }, [get, size.width, size.height, rodCount, invalidate]);
 
-  // Once per renderer: the first parts built warm every shader the later ones reuse.
+  // One warm-up per renderer: the parts it finishes on warm every shader the later ones reuse.
   useEffect(() => {
-    parts.updateBeads(animator, activeRod);
-    const cancel = startWarmUp(
-      { gl, scene, camera, parts },
+    const created = createWarmUpRunner(
+      { gl, scene, camera },
       () => {
         setReady(true);
-        onReadyRef.current();
+        latest.current.onReady();
       },
-      () => onFailedRef.current(),
+      () => latest.current.onFailed(),
     );
+    runner.current = created;
     return () => {
-      cancel();
+      created.dispose();
+      runner.current = null;
       setReady(false);
     };
-    // Rebuilt parts reuse the compiled programs; only a new renderer needs this again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl]);
+  }, [gl, scene, camera, latest]);
+
+  // The warm-up draws with the renderer itself, not the frame loop, so the beads go in place first.
+  useEffect(() => {
+    parts.updateBeads(latest.current.animator, latest.current.activeRod);
+    runner.current?.warm(parts);
+  }, [parts, gl, scene, camera, latest]);
 
   useEffect(() => {
     if (!ready) return;
@@ -273,6 +325,7 @@ function rendererInOwnTask(preserveDrawingBuffer: boolean) {
 export default function AbacusCanvas({ preserveDrawingBuffer = false, onFailed, ...scene }: AbacusCanvasProps) {
   const createRenderer = useMemo(() => rendererInOwnTask(preserveDrawingBuffer), [preserveDrawingBuffer]);
   const parts = useAbacusParts(scene.rods.length, scene.motion === "tilt");
+  const watchContextLoss = useContextLossReporter(onFailed);
   if (parts === null) return null;
   return (
     <Canvas
@@ -288,7 +341,7 @@ export default function AbacusCanvas({ preserveDrawingBuffer = false, onFailed, 
         gl.toneMapping = NeutralToneMapping;
         // Reading every shader's log forces the page to wait for the GPU; production skips it.
         gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
-        gl.domElement.addEventListener("webglcontextlost", onFailed);
+        watchContextLoss(gl.domElement);
       }}
     >
       <SceneRoot parts={parts} onFailed={onFailed} {...scene} />

@@ -215,6 +215,32 @@ test.describe("scrolling and pausing", () => {
   });
 });
 
+test.describe("reduced motion switched on and off", () => {
+  test("shows the still while it is on, and brings the 3D abacus back without a reload once it is off", async ({ page }) => {
+    const problems = recordConsoleProblems(page);
+    await page.goto("/");
+    await waitForAbacusSettled(page);
+    const figure = page.locator(".abacus-figure");
+    const canvas = page.locator(`${STAGE} [data-stage-visual="canvas"] canvas`);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator(`${STAGE} [data-stage-visual="still"]`)).toBeVisible();
+    await expect(canvas).toHaveCount(0);
+    // React Three Fiber loses the closed canvas's context: that is no WebGL failure.
+    await page.waitForTimeout(500);
+    await expect(figure).not.toHaveAttribute("data-webgl");
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(canvas).toHaveCount(1);
+    await waitForAbacusSettled(page);
+    await expect(figure).not.toHaveAttribute("data-webgl");
+    await expect(figure).toHaveAttribute("data-canvas", "shown");
+    await expect(page.getByRole("spinbutton")).toHaveCount(rodCountFor(page));
+    await expectAbacusShows(page, "627");
+    expect(problems).toEqual([]);
+  });
+});
+
 test.describe("console", () => {
   test("stays clean while the abacus loads, plays, is tapped and played with, and when the visitor leaves", async ({
     page,

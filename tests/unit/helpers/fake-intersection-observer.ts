@@ -5,6 +5,8 @@ export interface FakeEntry {
   isIntersecting: boolean;
   /** `boundingClientRect.top` of the target, in px. Defaults to 0. */
   top?: number;
+  /** How much of the target is in view, 0 to 1. Defaults to all of it while intersecting. */
+  ratio?: number;
 }
 
 /**
@@ -45,10 +47,10 @@ export class FakeIntersectionObserver {
   deliver(entries: readonly FakeEntry[]): void {
     const [target] = this.observed;
     const delivered = entries.map(
-      ({ isIntersecting, top = 0 }) =>
+      ({ isIntersecting, top = 0, ratio }) =>
         ({
           isIntersecting,
-          intersectionRatio: isIntersecting ? 1 : 0,
+          intersectionRatio: isIntersecting ? (ratio ?? 1) : 0,
           boundingClientRect: { top } as DOMRectReadOnly,
           target,
           time: 0,

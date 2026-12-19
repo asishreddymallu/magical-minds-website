@@ -47,16 +47,28 @@ interface CanvasStandInProps {
   onFailed: () => void;
 }
 
-/** The 3D chunk never loads here: a stand-in says it is ready at once, and keeps its props for the test. */
-const canvas = vi.hoisted(() => ({ props: null as CanvasStandInProps | null }));
+/**
+ * The 3D chunk never loads here: a stand-in says it is ready at once, and keeps its props for the test.
+ * Like React Three Fiber, it loses its WebGL context a moment after it is taken off the page, and that
+ * reaches the figure as a failure (AbacusCanvas reports `webglcontextlost`).
+ */
+const canvas = vi.hoisted(() => ({ props: null as CanvasStandInProps | null, mounts: 0 }));
 vi.mock("./AbacusLazy", async () => {
-  const { useEffect } = await import("react");
+  const { useEffect, useRef } = await import("react");
   return {
     AbacusLazy: function CanvasStandIn(props: CanvasStandInProps) {
+      const latest = useRef(props);
       useEffect(() => {
+        latest.current = props;
         canvas.props = props;
         props.onReady();
       });
+      useEffect(() => {
+        canvas.mounts += 1;
+        return () => {
+          window.setTimeout(() => latest.current.onFailed(), 0);
+        };
+      }, []);
       return null;
     },
   };
@@ -77,6 +89,7 @@ beforeEach(() => {
   observers = installFakeIntersectionObserver();
   vi.stubGlobal("WebGL2RenderingContext", class {});
   canvas.props = null;
+  canvas.mounts = 0;
 });
 
 afterEach(() => {
@@ -125,13 +138,21 @@ function svgBeads(container: HTMLElement) {
 }
 const showing = (value: number) => beadVariables(numberToRods(value, 9));
 
-/** Puts the stage on screen and presses, so the canvas loads; it is ready at once, and fading in. */
-function loadCanvas(container: HTMLElement) {
+/** Puts `ratio` of the stage on screen (all of it by default). */
+function showStage(container: HTMLElement, ratio = 1) {
   const stage = container.querySelector(".abacus-stage") as Element;
   const observer = observers.instances.find((instance) => instance.observed.has(stage));
-  act(() => observer?.deliver([{ isIntersecting: true }]));
+  act(() => observer?.deliver([{ isIntersecting: true, ratio }]));
+}
+
+/** Puts the stage on screen and presses, so the canvas loads; it is ready at once, and fading in. */
+function loadCanvas(container: HTMLElement, ratio = 1) {
+  showStage(container, ratio);
   fireEvent.pointerDown(window);
 }
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const figure = (container: HTMLElement) => container.querySelector("figure") as HTMLElement;
 
 describe("AbacusFigure, live", () => {
   it("describes the keys only while there are rods to use them on", () => {
@@ -184,6 +205,34 @@ describe("AbacusFigure, live", () => {
     // The ones rod already shows 7: the number stays 627, so React has nothing to write.
     fireEvent.keyDown(onesRod(), { key: "7" });
     expect(digits(container).textContent).toBe("627");
+  });
+
+  it("lets ←/→ only move the focus: an intro that has not started yet still plays", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { container } = renderFigure();
+    // A third of the stage on screen: the canvas shows, but the intro waits for half of it.
+    loadCanvas(container, 0.3);
+    wait(FADE_MS);
+    act(() => onesRod().focus());
+
+    fireEvent.keyDown(onesRod(), { key: "ArrowLeft" });
+    expect(screen.getByRole("spinbutton", { name: "Tens rod" })).toBe(document.activeElement);
+    showStage(container);
+
+    // The intro plays: the readout scrambles toward 627 instead of staying on 0.
+    expect(digits(container).textContent).toBe("000");
+  });
+
+  it("lets a key that moves beads end an intro that has not started yet", () => {
+    const { container } = renderFigure();
+    loadCanvas(container, 0.3);
+    wait(FADE_MS);
+    act(() => onesRod().focus());
+
+    fireEvent.keyDown(onesRod(), { key: "ArrowUp" });
+    showStage(container);
+
+    expect(digits(container).textContent).toBe("1");
   });
 
   it("hands the focus to the readout when the rods go away while one has it", () => {
@@ -248,9 +297,44 @@ describe("AbacusFigure, when WebGL fails after the first paint", () => {
   });
 });
 
+describe("AbacusFigure, when reduced motion is switched on and off again", () => {
+  it("brings the 3D abacus back without a reload: closing its canvas on purpose is no WebGL failure", () => {
+    const { container } = renderFigure();
+    showCanvas(container);
+    expect(canvas.mounts).toBe(1);
+
+    act(() => media.set(REDUCED_MOTION, true));
+    // The closed canvas loses its WebGL context a moment later, as React Three Fiber's does.
+    wait(0);
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(figure(container).getAttribute("data-webgl")).toBeNull();
+
+    act(() => media.set(REDUCED_MOTION, false));
+    expect(canvas.mounts).toBe(2);
+    // A new canvas fades in over the SVG, as the first one did, before its rods come back.
+    expect(figure(container).getAttribute("data-canvas")).toBe("ready");
+    wait(FADE_MS);
+
+    expect(figure(container).getAttribute("data-webgl")).toBeNull();
+    expect(figure(container).getAttribute("data-canvas")).toBe("shown");
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(9);
+  });
+
+  it("ends an intro cut short by reduced motion on its number", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { container } = renderFigure();
+    showCanvas(container);
+    expect(digits(container).textContent).toBe("000");
+
+    act(() => media.set(REDUCED_MOTION, true));
+
+    expect(digits(container).textContent).toBe("627");
+  });
+});
+
 describe("AbacusFigure, still", () => {
   it("never describes keys for rods it does not have", () => {
-    media.set("(prefers-reduced-motion: reduce)", true);
+    media.set(REDUCED_MOTION, true);
     const { container } = renderFigure();
     showCanvas(container);
 
