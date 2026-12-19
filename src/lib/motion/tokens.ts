@@ -24,6 +24,12 @@ export const GSAP_EASE = {
   inOut: "mm.inOut",
 } as const satisfies Record<keyof typeof EASE, string>;
 
+/**
+ * Ease for scroll-scrubbed timelines. Scrubbing maps scroll position to tween progress
+ * through the ease, so anything but "none" makes the animation drift away from the scrollbar.
+ */
+export const SCRUB_EASE = "none";
+
 /** Buttons and badges (Motion). */
 export const SPRING = {
   type: "spring",

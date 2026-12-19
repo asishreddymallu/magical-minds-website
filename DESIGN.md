@@ -166,7 +166,8 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 
 ### Accessibility and performance
 - **`prefers-reduced-motion`:** every scene has a static version. Beads appear in their final positions, text appears without movement, the 3D canvas becomes a still image.
-- Animate only `transform` and `opacity` (plus `stroke-dashoffset` for SVG).
+- **Scroll scenes and large areas:** animate only `transform` and `opacity` (plus `stroke-dashoffset` for SVG). Scroll-scrubbed tweens use a linear ease.
+- **Small UI states** (buttons, links, chips): may transition `color` and `background-color` for 300ms at most (150ms by default). Never transition `outline` or `box-shadow` on `:focus-visible`: the focus ring must appear instantly.
 - 3D: `dpr={[1, 1.5]}`, pause rendering when off-screen, lazy-load the canvas after first paint.
 - Phones: fewer particles, simpler shaders, no 3D on low-end devices (fallback image).
 - Targets: **Lighthouse ≥ 90** on mobile for performance and accessibility, LCP < 2.5s, CLS < 0.1, a steady 60fps.

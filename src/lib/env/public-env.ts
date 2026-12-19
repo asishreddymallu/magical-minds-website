@@ -7,7 +7,11 @@ import { parsePublicEnv } from "./parse-public-env";
  *
  * Each variable is referenced literally so Next.js can inline it at build time.
  */
-export const publicEnv = parsePublicEnv({
-  NEXT_PUBLIC_PORTAL_URL: process.env.NEXT_PUBLIC_PORTAL_URL,
-  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
-});
+export const publicEnv = parsePublicEnv(
+  {
+    NEXT_PUBLIC_PORTAL_URL: process.env.NEXT_PUBLIC_PORTAL_URL,
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+  },
+  // Only Vercel production deployments are strict: local builds and previews may use localhost.
+  { production: process.env.VERCEL_ENV === "production" },
+);

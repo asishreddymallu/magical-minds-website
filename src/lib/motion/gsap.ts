@@ -15,6 +15,13 @@ for (const key of Object.keys(GSAP_EASE) as Array<keyof typeof GSAP_EASE>) {
   CustomEase.create(GSAP_EASE[key], EASE[key].join(","));
 }
 
-gsap.defaults({ duration: DURATION.slow, ease: GSAP_EASE.outExpo });
+/*
+ * Deliberately NO global ease. A default ease would also apply to scroll-scrubbed tweens,
+ * where it bends the mapping between scroll position and progress (a 25% scroll would show
+ * ~60% of the animation, so the Journey sky and path would no longer match the scrollbar).
+ * Choose an ease per animation from tokens.ts: GSAP_EASE.outExpo for entrances,
+ * GSAP_EASE.inOut for bead slides, and SCRUB_EASE ("none") for anything with `scrub`.
+ */
+gsap.defaults({ duration: DURATION.slow });
 
 export { gsap, ScrollTrigger, SplitText, useGSAP };

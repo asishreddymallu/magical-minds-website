@@ -1,4 +1,5 @@
 import { test } from "@playwright/test";
+import { waitForReady } from "./helpers";
 
 /**
  * Review screenshots, one per route × viewport (project) × motion setting.
@@ -14,7 +15,8 @@ for (const route of ROUTES) {
     test(`screenshot ${route.name} (${reducedMotion} motion)`, async ({ page }, testInfo) => {
       await page.emulateMedia({ reducedMotion });
       await page.goto(route.path);
-      await page.evaluate(() => document.fonts.ready.then(() => true));
+      // Fonts applied and React hydrated, so GSAP scenes are in a settled, repeatable state.
+      await waitForReady(page);
       await page.screenshot({
         path: `screenshots/phase-${PHASE}/${route.name}-${testInfo.project.name}-${reducedMotion}.png`,
         fullPage: true,

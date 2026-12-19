@@ -3,6 +3,7 @@
 import { MotionConfig } from "motion/react";
 import type { ReactNode } from "react";
 import { DURATION, EASE } from "@/lib/motion/tokens";
+import { HydrationSignal } from "./HydrationSignal";
 import { SmoothScroll } from "./SmoothScroll";
 
 /** Brand defaults for every Motion animation; specific components can still override them. */
@@ -16,6 +17,7 @@ export function AppProviders({ children }: AppProvidersProps) {
   return (
     <MotionConfig reducedMotion="user" transition={MOTION_DEFAULTS}>
       <SmoothScroll>{children}</SmoothScroll>
+      <HydrationSignal />
     </MotionConfig>
   );
 }

@@ -67,7 +67,11 @@
 - Reduced motion needs no custom hook: Lenis honours it natively (`respectReducedMotion`), GSAP scenes use `gsap.matchMedia()`, Motion uses `MotionConfig reducedMotion="user"`, and CSS animations are neutralised in `globals.css`. Phase 4 can use Motion's `useReducedMotion` for the 3D still image.
 - `src/components/providers/`: `AppProviders.tsx` (Motion `reducedMotion="user"`), `SmoothScroll.tsx` (Lenis driven by the GSAP ticker, synced to ScrollTrigger)
 - `vitest.config.mts`, `playwright.config.ts` (loads `.env.local` through `@next/env`), `tests/unit/design-tokens.test.ts`, `tests/unit/contrast.test.ts`, `tests/e2e/foundations.spec.ts`, `tests/e2e/screens.spec.ts`
-- `src/app/icon.png` (brand logo as favicon); scaffold sample SVGs and favicon removed
+- `src/app/favicon.ico` (16/32/48), `src/app/icon.png` (192px, under 20 KB) and `src/app/apple-icon.png` (180px on ivory), all made from `public/brand/logo.png`; scaffold sample SVGs removed
+- `src/components/providers/HydrationSignal.tsx`: sets `data-hydrated` on `<html>`; Playwright waits for it (with `document.fonts.ready`) before screenshots
+- `.nvmrc` (22) and `engines.node >= 22` in `package.json`
+- **Reveal pattern** (reuse for every entrance or scroll animation, see the comment in `globals.css`): the start pose lives in CSS (`[data-reveal]` with `--reveal-x/-y/-opacity`), so server HTML never paints the end pose first; GSAP only runs `gsap.to`, never `from` or `set`; reduced-motion and no-JS visitors get the final pose. No global GSAP ease: pick one per animation, and scrubbed tweens use `SCRUB_EASE` (`"none"`).
+- **Production env check:** with `VERCEL_ENV=production`, `parse-public-env.ts` rejects localhost and plain-http URLs (local builds and the gate still accept them)
 - `src/app/page.tsx`: temporary token preview page (replaced in Phase 4)
 
 **Risks:** React Three Fiber and drei peer support for React 19.3; Lenis/ScrollTrigger sync; Tailwind v4 `@theme` through the Turbopack CSS loader.
@@ -153,7 +157,7 @@
 
 **Tools:** `@axe-core/playwright`, `@lhci/cli`.
 
-**Work:** throttled 375px audit of every scene; reduced-motion parity; keyboard and screen-reader pass (skip link, landmarks, focus order, `aria-live`); contrast of every token pair; bundle analysis (three.js not in the shared chunk); fonts and images; reserved sizes for CLS; `lighthouserc.json` with mobile ≥ 90 assertions; switch screenshots to `toHaveScreenshot` baselines.
+**Work:** throttled 375px audit of every scene; reduced-motion parity; keyboard and screen-reader pass (skip link, landmarks, focus order, `aria-live`); contrast of every token pair; bundle analysis (three.js not in the shared chunk; GSAP and Lenis are about 59 KB gzipped on every route today, so lazy-load them where a route does not need them, register SplitText and ScrollTrigger only in the scenes that use them, and set a first-load JS budget per route); fonts and images; reserved sizes for CLS; `lighthouserc.json` with mobile ≥ 90 assertions; switch screenshots to `toHaveScreenshot` baselines.
 
 **Verify:** Lighthouse CI ≥ 90 on every route; zero serious axe issues; LCP < 2.5s; CLS < 0.1.
 
@@ -163,7 +167,7 @@
 
 **Steps:** link the project (needs the owner's Vercel account and go-ahead); env vars per environment (`NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL`, Turnstile keys, Supabase keys); enable Analytics; attach the domain; Lighthouse on the preview URL; promote.
 
-**Also:** tighten `src/lib/env/parse-public-env.ts` so a production build (`VERCEL_ENV=production`) rejects `localhost` and plain-http URLs, with a unit test (from the Phase 1 review).
+**Also:** make the Login e2e test work against a preview URL. It currently compares the link with the local env value, so when `E2E_BASE_URL` is set it should read a separate `E2E_EXPECTED_PORTAL_URL` instead (from the Phase 1 review). The production env check is already done in Phase 1.
 
 **Risks:** `NEXT_PUBLIC_*` fixed per build; production portal URL and domain unknown; demo storage must be live before launch.
 

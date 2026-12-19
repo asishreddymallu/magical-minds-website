@@ -72,6 +72,17 @@
   padding-inline: clamp(1.25rem, 5vw, 4rem);
 }
 
+/*
+ * Hover and press feedback on small controls (DESIGN.md §6). Only `color` and
+ * `background-color` change. Never add outline or box-shadow here: Tailwind's
+ * `transition-colors` also fades `outline-color`, which makes focus rings appear late.
+ */
+@utility ui-transition {
+  transition-property: color, background-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-expo);
+}
+
 /* Numbers in animations: digits keep their width while scrambling (DESIGN.md §3). */
 @utility numerals {
   font-family: var(--font-display);
@@ -113,6 +124,25 @@
   ::selection {
     background-color: var(--color-gold);
     color: var(--color-navy-950);
+  }
+
+  /*
+   * REVEAL PATTERN: use it for every entrance or scroll animation, so nothing flashes.
+   * If GSAP sets the start pose after hydration, the server HTML paints the END pose first
+   * and the element snaps away. So the START pose lives here, in CSS, and is painted with
+   * the first frame; GSAP only animates to the end pose and reads its start from this CSS.
+   *   1. Mark the element `data-reveal`; set its start per element with inline custom
+   *      properties: --reveal-x, --reveal-y, --reveal-opacity (defaults: no offset, opaque).
+   *   2. In JS use gsap.to(el, { x: 0, y: 0, opacity: 1 }) inside gsap.matchMedia() for
+   *      "(prefers-reduced-motion: no-preference)". Never gsap.from() or gsap.set() a start pose.
+   * The pose only applies when motion is allowed AND scripts run, so reduced-motion and
+   * no-JS visitors get the final pose with no animation code involved.
+   */
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    [data-reveal] {
+      opacity: var(--reveal-opacity, 1);
+      transform: translate(var(--reveal-x, 0px), var(--reveal-y, 0px));
+    }
   }
 
   /* Dark surfaces (navy backgrounds): white text, gold focus ring. */

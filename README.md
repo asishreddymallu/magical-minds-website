@@ -9,6 +9,8 @@ Stack: Next.js 16 (App Router, Cache Components), TypeScript, Tailwind CSS v4, G
 
 ## Getting started
 
+Node 22 or newer is required (`.nvmrc` pins 22; run `nvm use`).
+
 ```bash
 cp .env.example .env.local
 ```
@@ -41,4 +43,4 @@ Review screenshots land in `screenshots/phase-<N>/` (set `PHASE=<N>`; gitignored
 
 ## Environment variables
 
-See [.env.example](.env.example). `NEXT_PUBLIC_` values are baked in at build time, so each environment (local, Vercel Preview, Production) needs its own values before it builds. A missing or invalid value fails the build with a message naming it.
+See [.env.example](.env.example). `NEXT_PUBLIC_` values are baked in at build time, so each environment (local, Vercel Preview, Production) needs its own values before it builds. A missing or invalid value fails the build with a message naming it. On Vercel Production (`VERCEL_ENV=production`) the portal and site URLs must also be `https` and must not point at localhost, so a build that still has the local `.env.example` values fails instead of shipping a dead Login button.

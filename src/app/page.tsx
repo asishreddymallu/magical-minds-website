@@ -37,7 +37,7 @@ export default function FoundationsPreview() {
   return (
     <main>
       <section className="page-container py-24 md:py-32">
-        <Image src="/brand/logo.png" alt="Magical Minds Abacus Academy" width={96} height={96} priority />
+        <Image src="/brand/logo.png" alt="Magical Minds Abacus Academy" width={96} height={96} preload />
         <p className="mt-8 text-small font-bold tracking-wide text-navy-500 uppercase">
           Phase 1 · Design foundations
         </p>
@@ -47,13 +47,13 @@ export default function FoundationsPreview() {
         </p>
         <a
           href={publicEnv.NEXT_PUBLIC_PORTAL_URL}
-          className="mt-10 inline-flex h-13 items-center rounded-full bg-navy-800 px-8 font-bold text-white transition-colors duration-(--duration-fast) ease-out-expo hover:bg-navy-700 md:h-12"
+          className="mt-10 inline-flex h-13 items-center rounded-full bg-navy-800 px-8 font-bold text-white ui-transition hover:bg-navy-700 md:h-12"
         >
           Login
         </a>
       </section>
 
-      <section aria-labelledby="colour-heading" className="page-container py-24">
+      <section aria-labelledby="colour-heading" className="page-container py-24 md:py-32">
         <h2 id="colour-heading" className="text-h2">Colour</h2>
         <div className="mt-10 grid gap-10">
           {SWATCH_GROUPS.map((group) => (
@@ -84,7 +84,7 @@ export default function FoundationsPreview() {
         </ol>
       </section>
 
-      <section aria-labelledby="type-heading" className="page-container py-24">
+      <section aria-labelledby="type-heading" className="page-container py-24 md:py-32">
         <h2 id="type-heading" className="text-h2">Type</h2>
         <dl className="mt-10 grid gap-8">
           {TYPE_SCALE.map((row) => (
@@ -102,7 +102,7 @@ export default function FoundationsPreview() {
         </p>
       </section>
 
-      <section aria-labelledby="motion-heading" className="page-container py-24">
+      <section aria-labelledby="motion-heading" className="page-container py-24 md:py-32">
         <h2 id="motion-heading" className="text-h2">Motion</h2>
         <div className="mt-10">
           <MotionCheck />

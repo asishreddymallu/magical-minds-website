@@ -1,16 +1,19 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { gsap, useGSAP } from "@/lib/motion/gsap";
-import { GSAP_EASE } from "@/lib/motion/tokens";
+import { SCRUB_EASE } from "@/lib/motion/tokens";
 
 const LOWER_BEADS = 4;
 const BEAD_TRAVEL_PX = 96;
 
+/** Start pose of each bead, painted from CSS (see the REVEAL PATTERN in globals.css). */
+const BEAD_START_POSE = { "--reveal-y": `${BEAD_TRAVEL_PX}px` } as CSSProperties;
+
 /**
- * TEMPORARY (Phase 1 preview, removed in Phase 4): proves Lenis, ScrollTrigger and the brand
- * bead ease work together. Four lower beads slide up to the bar as you scroll, counting 4.
- * Under reduced motion the beads simply sit in their final position.
+ * TEMPORARY (Phase 1 preview, removed in Phase 4): proves Lenis, ScrollTrigger and the reveal
+ * pattern work together. Four lower beads slide up to the bar as you scroll, counting 4.
+ * Under reduced motion, or without scripts, the beads simply sit in their final position.
  */
 export function MotionCheck() {
   const scope = useRef<HTMLElement>(null);
@@ -19,9 +22,10 @@ export function MotionCheck() {
     () => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from("[data-bead]", {
-          y: BEAD_TRAVEL_PX,
-          ease: GSAP_EASE.inOut,
+        // Animate TO the end pose; the start pose comes from CSS, so nothing snaps on hydration.
+        gsap.to("[data-reveal]", {
+          y: 0,
+          ease: SCRUB_EASE, // scrubbed by scroll, so progress must follow the scrollbar 1:1
           stagger: { each: 0.15, from: "end" },
           scrollTrigger: {
             trigger: scope.current,
@@ -49,6 +53,8 @@ export function MotionCheck() {
             <span
               key={index}
               data-bead
+              data-reveal
+              style={BEAD_START_POSE}
               className="block h-7 w-16 rounded-full bg-gold shadow-glow"
             />
           ))}
