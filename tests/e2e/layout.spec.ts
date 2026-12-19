@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { pixelAt, waitForReady } from "./helpers";
+import { pixelAt, scrollPastHero, waitForReady } from "./helpers";
 
 /** Review screenshots land in screenshots/phase-<PHASE>/ (gitignored), named per viewport project. */
 const PHASE = process.env.PHASE ?? "2";
@@ -358,6 +358,9 @@ test.describe("mobile menu", () => {
   }
 
   test("locks page scroll and hides the page behind it", async ({ page }) => {
+    // Below the hero (a CTA zone), where the WhatsApp button would otherwise show.
+    await scrollPastHero(page);
+    await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
     await openMenu(page);
 
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
@@ -382,6 +385,7 @@ test.describe("mobile menu", () => {
   });
 
   test("closes with Escape and hands focus, scrolling and the WhatsApp button back", async ({ page }) => {
+    await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
     const dialog = await openMenu(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toHaveCount(0);
@@ -426,9 +430,21 @@ test.describe("mobile menu at the widest width that uses it", () => {
 });
 
 test.describe("floating WhatsApp button", () => {
+  test("stays hidden over the home hero, which is one big CTA zone", async ({ page }) => {
+    await page.goto("/");
+    await waitForReady(page);
+    // Give the zone check a moment, so a hidden button is not just one that has not appeared yet.
+    await page.waitForTimeout(450);
+    await expect(page.locator(WHATSAPP_BUTTON)).toHaveCount(0);
+
+    await scrollPastHero(page);
+    await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
+  });
+
   test("opens a pre-filled WhatsApp chat in a new tab", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
+    await scrollPastHero(page);
     const button = page.locator(WHATSAPP_BUTTON);
 
     await expect(button).toBeVisible();
@@ -444,6 +460,7 @@ test.describe("floating WhatsApp button", () => {
   test("sits bottom-right, clear of the screen edges", async ({ page }, testInfo) => {
     await page.goto("/");
     await waitForReady(page);
+    await scrollPastHero(page);
     const button = page.locator(WHATSAPP_BUTTON);
     // The button springs in: measure once the animation has finished and left no transform behind.
     await expect
@@ -463,6 +480,7 @@ test.describe("floating WhatsApp button", () => {
   test("hides in the footer, which has its own WhatsApp link", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
+    await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

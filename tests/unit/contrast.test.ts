@@ -58,6 +58,25 @@ describe("banned pairs really do fail", () => {
   it("gold text on ivory fails even the large-text minimum", () => {
     expect(contrastRatio(colour("gold"), colour("ivory"))).toBeLessThan(AA_LARGE_AND_UI);
   });
+
+  it("navy-100 on ivory is too faint for text: it is decorative only", () => {
+    expect(contrastRatio(colour("navy-100"), colour("ivory"))).toBeLessThan(AA_LARGE_AND_UI);
+  });
+});
+
+describe("the hero lettering stays a texture (DESIGN.md §2, navy-100)", () => {
+  it.each([
+    ["navy-800", "headings"],
+    ["ink", "body text"],
+  ])("%s %s stay readable where they cross it", (foreground) => {
+    expect(contrastRatio(colour(foreground), colour("navy-100"))).toBeGreaterThanOrEqual(AA_BODY);
+  });
+
+  it("is still visible on ivory, unlike navy-50", () => {
+    expect(contrastRatio(colour("navy-100"), colour("ivory"))).toBeGreaterThan(
+      contrastRatio(colour("navy-50"), colour("ivory")),
+    );
+  });
 });
 
 describe("mixHex", () => {

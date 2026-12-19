@@ -7,16 +7,11 @@ import { Star } from "@/components/ui/Star";
 import { LoaderAbacus } from "./LoaderAbacus";
 import { startLoader } from "./loader-controller";
 import { isLoaderActive, isScrollLocked, useLoaderActive, useScrollLocked } from "./loader-state";
+import { RING_OUTLINE } from "./ring-outline";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-const BRAND_LINE = "Magical Minds · Abacus Academy ·";
-
-/** The text ring is a circle in a 200-unit box; the line is stretched to fill it exactly. */
-const RING_CENTRE = 100;
-const RING_RADIUS = 82;
+/** The loader is on the page once, so a fixed id prefix for the ring's glyphs is unique. */
 const RING_ID = "loader-ring";
-const RING_PATH = `M ${RING_CENTRE - RING_RADIUS} ${RING_CENTRE} A ${RING_RADIUS} ${RING_RADIUS} 0 1 1 ${RING_CENTRE + RING_RADIUS} ${RING_CENTRE} A ${RING_RADIUS} ${RING_RADIUS} 0 1 1 ${RING_CENTRE - RING_RADIUS} ${RING_CENTRE}`;
-const RING_LENGTH = Math.floor(2 * Math.PI * RING_RADIUS);
 
 /** A few faint gold stars, kept away from the middle where the logo and the count sit. */
 const STARS = [
@@ -31,18 +26,36 @@ const STARS = [
   { left: "61%", top: "91%", className: "size-2 opacity-30" },
 ] as const;
 
-/** The brand name set on a circle. It turns slowly (CSS, transform only) and stays still under reduced motion. */
+/**
+ * The brand name set on a circle. It turns slowly (CSS, transform only) and stays still under reduced motion.
+ *
+ * Glyph outlines (scripts/outline-lettering.mjs), not a <textPath>: Chrome counts painted text as an LCP
+ * candidate, and on phones this ring's box is bigger than the hero H1 that it covers on a first visit.
+ * Each glyph is drawn once and placed with <use>, a third of the size of one long path.
+ */
 function OrbitingText() {
+  const { viewBox, centre, radius, glyphs, placements } = RING_OUTLINE;
   return (
-    <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false" className="loader-orbit absolute inset-0 size-full">
+    <svg
+      viewBox={`0 0 ${viewBox} ${viewBox}`}
+      aria-hidden="true"
+      focusable="false"
+      className="loader-orbit absolute inset-0 size-full"
+    >
       <defs>
-        <path id={RING_ID} d={RING_PATH} />
+        {Object.entries(glyphs).map(([id, d]) => (
+          <path key={id} id={`${RING_ID}-${id}`} d={d} />
+        ))}
       </defs>
-      <text fontSize="17" fontWeight="600" className="fill-navy-200 font-display">
-        <textPath href={`#${RING_ID}`} textLength={RING_LENGTH} lengthAdjust="spacing">
-          {BRAND_LINE}
-        </textPath>
-      </text>
+      <g className="fill-navy-200">
+        {placements.map(([id, turn]) => (
+          <use
+            key={turn}
+            href={`#${RING_ID}-${id}`}
+            transform={`rotate(${turn} ${centre} ${centre}) translate(${centre} ${centre - radius})`}
+          />
+        ))}
+      </g>
     </svg>
   );
 }

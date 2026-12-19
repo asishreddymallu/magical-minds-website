@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { LOADER } from "../../src/lib/loader/progress";
 import { expect, test } from "./fixtures";
-import { waitForHydration } from "./helpers";
+import { scrollPastHero, waitForHydration } from "./helpers";
 
 /**
  * The first-visit loader (DESIGN.md §6, docs/PLAN.md Phase 3), against a production build.
@@ -107,12 +107,15 @@ test.describe("first visit", () => {
     await waitForDone(page);
     await expect(page.locator(OVERLAY)).toHaveCount(0);
     expect(await scrollLocked(page)).toBe(false);
-    await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
 
     if (!isMobile) {
       await page.mouse.wheel(0, WHEEL_DISTANCE);
       await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
     }
+
+    // The WhatsApp button is back too. The hero is one big call to action, so it shows past it.
+    await scrollPastHero(page);
+    await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
   });
 
   test("renders without console errors or hydration warnings", async ({ page }) => {
@@ -190,7 +193,6 @@ test.describe("second visit", () => {
       };
       requestAnimationFrame(onFrame);
     });
-    // The home page again: it has no call to action on screen at first, so the WhatsApp button shows.
     await page.goto("/");
     await waitForHydration(page);
     await page.waitForTimeout(300);
@@ -199,6 +201,8 @@ test.describe("second visit", () => {
     await expect(page.locator(OVERLAY)).toHaveCount(0);
     expect(await scrollLocked(page)).toBe(false);
     expect(await page.evaluate(() => (window as unknown as { __loaderRecord: { everShown: boolean } }).__loaderRecord.everShown)).toBe(false);
+    // Nothing of the loader holds the WhatsApp button back: it shows past the hero (a call to action).
+    await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
   });
 
@@ -291,6 +295,7 @@ test.describe("timing", () => {
     expect(done - start).toBeGreaterThanOrEqual(lateByMs);
     await expect(page.locator(OVERLAY)).toHaveCount(0);
     expect(await scrollLocked(page)).toBe(false);
+    await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
   });
 });

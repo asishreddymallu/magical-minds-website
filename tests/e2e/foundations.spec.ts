@@ -2,15 +2,14 @@ import { expect, test } from "./fixtures";
 import { waitForFonts, waitForHydration, waitForReady } from "./helpers";
 
 const WHEEL_DISTANCE = 800;
-const FIRST_BEAD = "[data-bead]";
 const NAVY_500 = "rgb(58, 70, 179)";
 const GOLD = "rgb(255, 210, 63)";
-/** The start pose of the demo beads: translateY(96px). */
-const BEAD_START_POSE = "matrix(1, 0, 0, 1, 0, 96)";
 const SCRIPT_CHUNKS = "**/_next/static/**/*.js";
-/** Matches "no transform" and an identity matrix: the final pose of a bead. */
-const FINAL_POSE = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
-const BEAD_TRAVEL = 96;
+
+/** The hero sub-line's words: the home page's reveal-pattern elements (word stagger, DESIGN.md §6). */
+const WORD = "[data-subline-word]";
+/** The words start this far down, in em (HeroSubline's start pose). */
+const WORD_START_EM = 0.6;
 
 async function wheelAndSample(page: import("@playwright/test").Page, sampleAfterMs: number) {
   await page.mouse.move(700, 450);
@@ -19,25 +18,64 @@ async function wheelAndSample(page: import("@playwright/test").Page, sampleAfter
   return page.evaluate(() => window.scrollY);
 }
 
-const firstBeadTransform = (page: import("@playwright/test").Page) =>
-  page.locator(FIRST_BEAD).first().evaluate((el) => getComputedStyle(el).transform);
+interface WordPose {
+  opacity: number;
+  /** Vertical offset in px, from the computed transform. */
+  y: number;
+  /** The start offset in px: WORD_START_EM of the word's font size. */
+  startY: number;
+}
 
-/** Vertical offset (px) of every bead, read from its computed transform. */
-const beadOffsets = (page: import("@playwright/test").Page) =>
-  page.locator(FIRST_BEAD).evaluateAll((beads) =>
-    beads.map((bead) => new DOMMatrix(getComputedStyle(bead).transform).m42),
+/** The pose of every sub-line word, as painted. */
+const wordPoses = (page: import("@playwright/test").Page): Promise<WordPose[]> =>
+  page.locator(WORD).evaluateAll(
+    (words, startEm) =>
+      words.map((word) => {
+        const style = getComputedStyle(word);
+        return {
+          opacity: Number(style.opacity),
+          y: new DOMMatrix(style.transform).m42,
+          startY: startEm * parseFloat(style.fontSize),
+        };
+      }),
+    WORD_START_EM,
   );
 
-/** Scrolls so the motion demo's top edge or centre sits at `fraction` of the viewport height. */
-const scrollFigure = (page: import("@playwright/test").Page, edge: "top" | "centre", fraction: number) =>
-  page.evaluate(
-    ([where, at]) => {
-      const rect = document.querySelector('[data-testid="motion-check"]')!.getBoundingClientRect();
-      const anchor = where === "top" ? rect.top : rect.top + rect.height / 2;
-      window.scrollTo(0, window.scrollY + anchor - (at as number) * window.innerHeight);
-    },
-    [edge, fraction] as const,
-  );
+const isStartPose = (pose: WordPose) => pose.opacity === 0 && Math.abs(pose.y - pose.startY) < 0.01;
+const isFinalPose = (pose: WordPose) => pose.opacity === 1 && pose.y === 0;
+
+interface FrameSample {
+  opacity: number;
+  /** The first-visit loader still covers the page (it has not started to leave). */
+  covered: boolean;
+}
+
+/**
+ * Records the first word's opacity on every frame from the very first paint until it reaches 1, so a
+ * test can see a snap that would be over before any assertion could look. Call before page.goto().
+ */
+async function recordFirstWordFrames(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript((selector) => {
+    const samples: FrameSample[] = [];
+    (window as unknown as { __wordFrames: FrameSample[] }).__wordFrames = samples;
+    const giveUpAt = performance.now() + 10_000;
+    const sample = () => {
+      const word = document.querySelector(selector);
+      const root = document.documentElement;
+      if (word) {
+        samples.push({
+          opacity: Number(getComputedStyle(word).opacity),
+          covered: root.hasAttribute("data-first-visit") && !root.hasAttribute("data-loader"),
+        });
+      }
+      if (samples.at(-1)?.opacity !== 1 && performance.now() < giveUpAt) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, WORD);
+}
+
+const firstWordFrames = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => (window as unknown as { __wordFrames: FrameSample[] }).__wordFrames);
 
 test.describe("design foundations", () => {
   test("loads the brand fonts for headings and body", async ({ page }) => {
@@ -75,7 +113,11 @@ test.describe("design foundations", () => {
     await page.goto("/");
     const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL;
     expect(portalUrl, "NEXT_PUBLIC_PORTAL_URL must be set (see .env.example)").toBeTruthy();
-    await expect(page.getByRole("link", { name: "Login" }).first()).toHaveAttribute("href", portalUrl!);
+    // includeHidden: on phones the navbar's Login waits, hidden, in the menu sheet.
+    await expect(page.getByRole("link", { name: "Login", includeHidden: true }).first()).toHaveAttribute(
+      "href",
+      portalUrl!,
+    );
   });
 
   test("renders without console errors or hydration warnings", async ({ page }) => {
@@ -183,59 +225,66 @@ test.describe("smooth scroll and reduced motion", () => {
   });
 });
 
-test.describe("reveal pattern (start pose in CSS)", () => {
+test.describe("reveal pattern (start pose in CSS), on the hero sub-line", () => {
   test("paints the start pose before any JavaScript runs", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.route(SCRIPT_CHUNKS, (route) => route.abort());
     await page.goto("/");
 
     await expect(page.locator("html")).not.toHaveAttribute("data-hydrated", "true");
-    expect(await firstBeadTransform(page)).toBe(BEAD_START_POSE);
+    const poses = await wordPoses(page);
+    expect(poses.length).toBeGreaterThan(5);
+    expect(poses.filter((pose) => !isStartPose(pose))).toEqual([]);
   });
 
-  test("hydration keeps the start pose, so nothing snaps", async ({ page }) => {
+  test("never paints the final pose before the stagger, so nothing snaps on hydration", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordFirstWordFrames(page);
+    await page.goto("/");
+    await waitForHydration(page);
+
+    await expect.poll(async () => (await firstWordFrames(page)).at(-1)?.opacity).toBe(1);
+    const opacities = (await firstWordFrames(page)).map((frame) => frame.opacity);
+    expect(opacities[0]).toBe(0);
+    // Only ever rises: a word that flashed in and back out would show as a drop here.
+    expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
+  });
+
+  test("GSAP brings every word from the start pose to the final pose", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    await waitForHydration(page);
+
+    await expect.poll(async () => (await wordPoses(page)).every(isFinalPose)).toBe(true);
+  });
+
+  test("reduced motion gets the final pose from the first paint, and keeps it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route(SCRIPT_CHUNKS, (route) => route.abort());
     await page.goto("/");
-    const beforeScripts = await firstBeadTransform(page);
+    expect((await wordPoses(page)).every(isFinalPose)).toBe(true);
     await page.unroute(SCRIPT_CHUNKS);
 
     await page.goto("/");
     await waitForHydration(page);
-    expect(await firstBeadTransform(page)).toBe(beforeScripts);
+    expect((await wordPoses(page)).every(isFinalPose)).toBe(true);
   });
+});
 
-  test("GSAP animates the beads from the CSS start pose to the final pose as you scroll", async ({ page }) => {
+test.describe("reveal pattern under the first-visit loader", () => {
+  test.use({ firstVisit: true });
+
+  test("the words wait while the loader covers the page, then rise as it leaves", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordFirstWordFrames(page);
     await page.goto("/");
-    await waitForHydration(page);
-    // Hydrated, but nothing has scrolled yet: GSAP must not have moved or reset the beads.
-    expect(await firstBeadTransform(page)).toBe(BEAD_START_POSE);
 
-    // Figure top at 60% of the viewport: the scrub is part-way, so some bead is in transit.
-    await scrollFigure(page, "top", 0.6);
-    await expect.poll(async () => (await beadOffsets(page)).some((y) => y > 0 && y < BEAD_TRAVEL)).toBe(true);
-
-    // Figure centre at 30%: past the end of the scrub, so every bead has settled.
-    await scrollFigure(page, "centre", 0.3);
-    await expect.poll(() => firstBeadTransform(page)).toMatch(FINAL_POSE);
-    expect(await beadOffsets(page)).toEqual(Array(await page.locator(FIRST_BEAD).count()).fill(0));
-  });
-
-  test("reduced motion stays on the final pose after hydration", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await waitForHydration(page);
-    expect(await firstBeadTransform(page)).toMatch(FINAL_POSE);
-    await scrollFigure(page, "top", 0.6);
-    expect(await firstBeadTransform(page)).toMatch(FINAL_POSE);
-  });
-
-  test("reduced motion gets the final pose from the first paint", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.route(SCRIPT_CHUNKS, (route) => route.abort());
-    await page.goto("/");
-    expect(await firstBeadTransform(page)).toMatch(FINAL_POSE);
+    await expect.poll(async () => (await firstWordFrames(page)).at(-1)?.opacity, { timeout: 8000 }).toBe(1);
+    const frames = await firstWordFrames(page);
+    const covered = frames.filter((frame) => frame.covered);
+    // Not vacuous: the loader was seen covering the page.
+    expect(covered.length).toBeGreaterThan(0);
+    expect(covered.every((frame) => frame.opacity === 0)).toBe(true);
   });
 });
 
@@ -244,6 +293,6 @@ test.describe("reveal pattern without JavaScript", () => {
 
   test("visitors without scripts see the final pose", async ({ page }) => {
     await page.goto("/");
-    expect(await firstBeadTransform(page)).toMatch(FINAL_POSE);
+    expect((await wordPoses(page)).every(isFinalPose)).toBe(true);
   });
 });

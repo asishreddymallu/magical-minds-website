@@ -10,6 +10,7 @@ vi.mock("lenis/react", () => ({ useLenis: () => mocks.lenis }));
 import { Loader } from "./Loader";
 import { LoaderAbacus } from "./LoaderAbacus";
 import { FIRST_VISIT_ATTRIBUTE, LOADER_STATE_ATTRIBUTE } from "./loader-script";
+import { RING_OUTLINE } from "./ring-outline";
 
 const root = document.documentElement;
 const loaderState = () => root.getAttribute(LOADER_STATE_ATTRIBUTE);
@@ -109,13 +110,23 @@ describe("LoaderAbacus", () => {
 });
 
 describe("Loader", () => {
-  it("shows the overlay with the brand line, the logo and a count of 0", () => {
+  it("shows the overlay with the brand ring, the logo and a count of 0", () => {
     render(<Loader />);
 
     expect(overlay()).not.toBeNull();
-    expect(overlay()?.textContent).toContain("Magical Minds · Abacus Academy ·");
     expect(overlay()?.querySelector("img")).not.toBeNull();
     expect(count()).toBe(0);
+  });
+
+  it("draws the brand ring as outlines, every glyph placed, and no text that could become the LCP", () => {
+    render(<Loader />);
+
+    const ring = overlay()?.querySelector(".loader-orbit");
+    expect(ring?.getAttribute("aria-hidden")).toBe("true");
+    expect(ring?.querySelectorAll("text")).toHaveLength(0);
+    const placed = [...(ring?.querySelectorAll("use") ?? [])].map((use) => use.getAttribute("href"));
+    expect(placed).toHaveLength(RING_OUTLINE.placements.length);
+    for (const href of placed) expect(ring?.querySelector(`path${href}`), String(href)).not.toBeNull();
   });
 
   it("announces Loading politely, and the live region is not hidden from screen readers", () => {

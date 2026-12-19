@@ -35,6 +35,7 @@ Same palette as the student portal (`abacus-portal`), so the jump from site to l
 | `navy-700` | `#18207f` | Hover on navy |
 | `navy-500` | `#3a46b3` | Links, focus rings on light |
 | `navy-200` | `#bbc2ee` | Muted text on dark |
+| `navy-100` | `#d5d9f5` | Decorative lettering and texture on light (the hero's giant "MAGICAL MINDS"). **Never text to read** |
 | `navy-50`  | `#eef0fb` | Tinted light panels |
 | `gold`     | `#ffd23f` | **The magic colour.** Beads, stars, glows, primary buttons on dark, highlights |
 | `gold-soft`| `#ffe48a` | Glow halos, gradients |
@@ -145,7 +146,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | Effect | Where |
 |---|---|
 | **Bead-count loader** (0→100) + text orbiting the logo + push reveal | First visit only (sessionStorage), max 2.5s |
-| **Mask rise** headings | Every section heading |
+| **Mask rise** headings | Every section heading, except the home hero H1: it is the page's LCP element, so it is in place at first paint (docs/PLAN.md, Phase 4, D2) |
 | **Word stagger** | Hero sub-line |
 | **Scramble decode** numbers | Sums, stats, answers; digits shuffle and land on the right answer |
 | **Letter bounce** | Kid-facing words only ("Starters!", "You did it!") |

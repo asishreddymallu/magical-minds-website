@@ -14,6 +14,7 @@
   --color-navy-700: #18207f;
   --color-navy-500: #3a46b3;
   --color-navy-200: #bbc2ee;
+  --color-navy-100: #d5d9f5;
   --color-navy-50: #eef0fb;
   --color-gold: #ffd23f;
   --color-gold-soft: #ffe48a;
@@ -291,6 +292,68 @@
     .loader-orbit {
       animation: none;
     }
+  }
+}
+
+/*
+ * Hero abacus stage (docs/PLAN.md, Phase 4, D1). Up to three layers share one box:
+ *   svg     the abacus at rest, drawn inline. Always there: it shows until something better is ready.
+ *   canvas  the 3D abacus (4b). Fades in over the SVG once its first frame is drawn (data-canvas="ready").
+ *   still   a picture of the 3D abacus (4b) for visitors who get no 3D: reduced motion, a low-end device
+ *           (data-low-end, set by the head script), no JavaScript, or WebGL failing (data-webgl="failed").
+ *           It is opaque and covers the SVG; the canvas never shows on these paths.
+ * CSS decides from what is known before the first paint, so nothing swaps after hydration. The "no 3D"
+ * conditions are listed once each below; HeroAbacus checks the same ones before it loads three.js.
+ */
+@layer components {
+  .abacus-stage {
+    --abacus-still: none;
+    --abacus-canvas: block;
+    position: relative;
+  }
+
+  html[data-low-end] .abacus-stage,
+  .abacus-stage[data-webgl="failed"] {
+    --abacus-still: block;
+    --abacus-canvas: none;
+  }
+
+  @media (prefers-reduced-motion: reduce), (scripting: none) {
+    .abacus-stage {
+      --abacus-still: block;
+      --abacus-canvas: none;
+    }
+  }
+
+  .abacus-stage > [data-stage-visual] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .abacus-stage > [data-stage-visual="still"] {
+    display: var(--abacus-still);
+  }
+
+  .abacus-stage > [data-stage-visual="canvas"] {
+    display: var(--abacus-canvas);
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out-expo);
+  }
+
+  .abacus-stage[data-canvas="ready"] > [data-stage-visual="canvas"] {
+    opacity: 1;
+  }
+
+  /*
+   * The giant "MAGICAL / MINDS" behind the abacus: decorative texture in navy-100 (aria-hidden SVG
+   * text). It is wider than a phone on purpose; the hero clips it sideways (overflow-x: clip, which,
+   * unlike hidden, does not make the hero a scroll container) and it never catches the pointer.
+   */
+  .hero-lettering {
+    pointer-events: none;
+    user-select: none;
   }
 }
 
