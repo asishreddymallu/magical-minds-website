@@ -39,6 +39,8 @@ export function Journey() {
       </Container>
       <div className="journey-stage">
         <div className="journey-backdrop" aria-hidden="true" />
+        {/* The rail's slot: where the floating WhatsApp button must not show (globals.css, ".journey-rail-slot"). */}
+        <div className="journey-rail-slot" data-cta-zone aria-hidden="true" />
         <ProgressRail />
         {/* role="list": Safari drops the list role from a list without bullets, and with it "1 of 8". */}
         <ol role="list" className="journey-levels">

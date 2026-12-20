@@ -4,7 +4,7 @@ import { FRAME_SETS, PICTURE_COUNT, posterSource } from "../../src/lib/journey/f
 import { recordConsoleProblems } from "./abacus-helpers";
 import { expect, test } from "./fixtures";
 import { CLS_LIMIT, layoutShifts, waitForFonts, waitForReady } from "./helpers";
-import { restScrollY, scrollGradually, scrollToTopOf, scrollToY } from "./journey-helpers";
+import { restScrollY, scrollGradually, scrollToTopOf, scrollToY, startTheMotion } from "./journey-helpers";
 
 /**
  * The Stars finale (docs/PLAN.md, Phase 5d): pre-rendered frames played on a 2D canvas as the visitor
@@ -267,7 +267,7 @@ test.describe("playing", () => {
   test("solves the Stars sum as the finale comes onto the screen, before it plays: the level rests without it", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
     const rest = await page.evaluate(
       (finale) => Math.round(window.scrollY + document.querySelector(finale)!.getBoundingClientRect().top - window.innerHeight),
       FINALE,

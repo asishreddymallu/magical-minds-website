@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { scrollNearJourney } from "./journey-helpers";
 
 /**
  * Byte budgets for the home page (docs/PLAN.md, Phase 5 "Budgets at a glance"), measured on the
@@ -19,10 +20,12 @@ const KB = 1024;
 const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
 
 /**
- * The home document, HTML and its inline RSC payload together: 17.4 KB before Phase 5 (310334b)
- * plus the 14 KB the whole Journey may add (docs/PLAN.md, Phase 5 budgets). 5a measured 30.0 KB.
+ * The home document, HTML and its inline RSC payload together: 17.4 KB before Phase 5 (310334b) plus
+ * the 14 KB the whole Journey may add (docs/PLAN.md, Phase 5 budgets); 5a measured 30.0 KB, 5d 29.5.
+ * Phase 6 (D17) allows 37.0 KB, measured here with the placeholder sections showing (npm run
+ * build:e2e): the stand-ins are the longest the sections will be before real content arrives.
  */
-const HOME_DOCUMENT_BUDGET = 31.4 * KB;
+const HOME_DOCUMENT_BUDGET = 37.0 * KB;
 
 /**
  * The Journey's motion layer (5b, and 5c's desktop scene): the scripts its JourneyLoader island asks
@@ -73,9 +76,18 @@ interface FetchedScript extends Transfer {
   afterLoad: boolean;
 }
 
-/** Every script the home page fetched, once the network has been quiet for a while after `load`. */
-async function scriptsFetched(page: Page): Promise<FetchedScript[]> {
+/**
+ * Every script the home page fetched, once the network has been quiet for a while after `load`. The
+ * Journey's motion starts once the Journey is within a screen, which a visitor at the top of the
+ * page is not: `nearJourney` scrolls there, as a visitor does, and waits for it to arrive.
+ */
+async function scriptsFetched(page: Page, { nearJourney = false } = {}): Promise<FetchedScript[]> {
   await page.goto("/", { waitUntil: "networkidle" });
+  if (nearJourney) {
+    await scrollNearJourney(page);
+    await expect(page.locator("#journey[data-live]"), "the Journey came alive").toBeAttached({ timeout: 10_000 });
+    await page.waitForLoadState("networkidle");
+  }
   return page.evaluate(() => {
     const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
@@ -127,8 +139,7 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const without = new Set((await scriptsFetched(page)).map(({ path }) => path));
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    const withMotion = await scriptsFetched(page);
-    await expect(page.locator("#journey[data-live]"), "the Journey came alive").toBeAttached();
+    const withMotion = await scriptsFetched(page, { nearJourney: true });
 
     const journey = withMotion.filter(({ path }) => !without.has(path));
     const bytes = total(journey);
@@ -145,9 +156,8 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
   });
 
   test("the Stars finale's player arrives only once Stars is near, within its own budget", async ({ page }, testInfo) => {
-    // Everything the top of the page fetches, the Journey's motion included; then what Stars adds.
-    const atTop = new Set((await scriptsFetched(page)).map(({ path }) => path));
-    await expect(page.locator("#journey[data-live]"), "the Journey came alive").toBeAttached();
+    // Everything the page fetches up to the Journey, its motion included; then what Stars adds.
+    const atTop = new Set((await scriptsFetched(page, { nearJourney: true })).map(({ path }) => path));
     await page.evaluate(() => document.getElementById("stars")?.scrollIntoView());
     await expect(page.locator("#stars canvas[data-picture]"), "the finale drew a picture").toBeAttached({ timeout: 15_000 });
     const scripts = await page.evaluate(() =>

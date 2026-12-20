@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { JOURNEY_ID, STARS_ID } from "../../src/content/journey";
 import { expect, test } from "./fixtures";
 import { waitForReady } from "./helpers";
-import { restScrollY, scrollGradually } from "./journey-helpers";
+import { restScrollY, scrollGradually, startTheMotion } from "./journey-helpers";
 
 /**
  * Scrolling through the live Journey reads no style or layout inside it (docs/PLAN.md, "5c as
@@ -14,8 +14,6 @@ import { restScrollY, scrollGradually } from "./journey-helpers";
 // trace off, the reads recorded are the page's own. (The trace is a worker option: it is set per file.)
 test.use({ trace: "off" });
 
-/** #journey carries it once every level is set up (JourneyLive.tsx). */
-const LIVE = `#${JOURNEY_ID}[data-live]`;
 /** The longest a level's flourishes take (the spring settles in about 0.65s, the burst in under 1s). */
 const SETTLE_MS = 1200;
 
@@ -79,7 +77,7 @@ test("reaches every level without reading style or layout inside the Journey: a 
   test.setTimeout(90_000);
   await page.goto("/");
   await waitForReady(page);
-  await expect(page.locator(LIVE)).toBeAttached({ timeout: 10_000 });
+  await startTheMotion(page);
   const end = await restScrollY(page, STARS_ID);
   const reads = await recordJourneyReads(page);
 

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./home-sections.css";
 
 /*
  * Design tokens. DESIGN.md is the source of truth;
@@ -102,6 +103,8 @@
     color: var(--color-ink);
     /* The navbar is fixed (about 5rem tall with its gap): keyboard focus and #anchors stop below it. */
     scroll-padding-top: 6rem;
+    /* The WhatsApp button floats bottom-right (56px tall): a control scrolled to the bottom edge stops above it. */
+    scroll-padding-bottom: 5.5rem;
   }
 
   body {
@@ -889,14 +892,33 @@
    * page's right margin, its links 44px tall, centred on the screen and clear of the navbar and the
    * WhatsApp button. Positioned and over the levels, so their skies never paint over it.
    */
-  .journey-rail {
+  .journey-stage {
     --rail-width: 40px;
     --rail-step: 44px;
     --rail-dot: 28px;
     --rail-top: max(6rem, calc(50svh - (8 * var(--rail-step) + 12px) / 2));
+    --rail-height: calc(8 * var(--rail-step) + 12px);
+  }
+
+  /*
+   * The rail's slot, from the top of the stage to the rail's foot: a no-button zone (data-cta-zone)
+   * for the floating WhatsApp button, from 1024px, where the rail is. Coming in, the rail rises
+   * through the button's corner, and with reduced motion it scrolls through it; the hero above
+   * hid the button for that stretch until sections came between. Pinned, the rail sits in the
+   * middle of the screen, clear of the button, and the slot has gone off the top by then.
+   */
+  .journey-rail-slot {
+    display: none;
   }
 
   @media (width >= 64rem) {
+    .journey-rail-slot {
+      display: block;
+      align-self: start;
+      height: calc(var(--rail-top) + var(--rail-height));
+      pointer-events: none;
+    }
+
     .journey-rail {
       display: block;
       position: relative;

@@ -5,7 +5,7 @@ import { pictureOf, STARS_FRAMES } from "../../src/lib/journey/frames";
 import { frameAt } from "../../src/lib/journey/sequence";
 import { expect, test } from "./fixtures";
 import { waitForFonts, waitForReady } from "./helpers";
-import { finaleScrub, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToTopOf } from "./journey-helpers";
+import { finaleScrub, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToTopOf, startTheMotion } from "./journey-helpers";
 
 /**
  * Review screenshots of the Journey (docs/PLAN.md, Phase 5a): the intro, each level where a visitor
@@ -106,7 +106,7 @@ async function settleReached(page: Page, slug: string): Promise<void> {
 async function photographReached(page: Page, name: (index: number, slug: string) => string): Promise<void> {
   await page.goto("/");
   await waitForReady(page);
-  await expect(page.locator(`#${JOURNEY_ID}[data-live]`)).toBeAttached();
+  await startTheMotion(page);
   for (const [index, level] of LEVELS.entries()) {
     await scrollGradually(page, await restScrollY(page, level.slug), 36);
     await settleReached(page, level.slug);
@@ -136,7 +136,7 @@ test.describe("mid-steps on a phone", () => {
     test.setTimeout(90_000);
     await page.goto("/");
     await waitForReady(page);
-    await expect(page.locator(`#${JOURNEY_ID}[data-live]`)).toBeAttached();
+    await startTheMotion(page);
     for (const level of LEVELS_WITH_ABACUS) {
       // Half way from the work's top entering the screen to the level at rest (level-effects.ts).
       const middle = await page.evaluate((id) => {
@@ -160,7 +160,7 @@ test.describe("the pinned scene, from 1024px", () => {
     test.setTimeout(90_000);
     await page.goto("/");
     await waitForReady(page);
-    await expect(page.locator(`#${JOURNEY_ID}[data-scene]`)).toBeAttached({ timeout: 10_000 });
+    await startTheMotion(page, "data-scene");
     for (const [index, level] of LEVELS.entries()) {
       if (index === NIGHT_AT) {
         await scrollGradually(page, await centredY(page, ".journey-beat"), 36);

@@ -4,7 +4,7 @@ import { JOURNEY, JOURNEY_ID } from "../../src/content/journey";
 import { contrastRatio } from "../unit/helpers/contrast";
 import { expect, test } from "./fixtures";
 import { waitForFonts, waitForReady } from "./helpers";
-import { LEVELS, navbarBottom, scrollGradually, scrollToY } from "./journey-helpers";
+import { LEVELS, navbarBottom, scrollGradually, scrollNearJourney, scrollToY, startTheMotion } from "./journey-helpers";
 
 /**
  * The desktop Journey (docs/PLAN.md, Phase 5c; D7: pin the scene, scroll the copy). From 1024px the
@@ -274,7 +274,7 @@ test.describe("the pinned scene", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
   });
 
   test("holds the sky, the scene panel and the rail still while the levels scroll past; nothing else pins but the Stars finale's square", async ({ page }) => {
@@ -322,8 +322,8 @@ test.describe("the pinned scene", () => {
   });
 
   test("sets itself up afresh when motion comes back: one vehicle showing, turned as on the first setup", async ({ page }) => {
-    const movers = await settledY(page, `#${LEVELS[1].slug}`);
-    await holdAt(page, movers);
+    const movers = () => settledY(page, `#${LEVELS[1].slug}`);
+    await holdAt(page, await movers());
     const vehicle = page.locator(".journey-vehicle");
     const first = await vehicle.getAttribute("transform");
     // At Flyers, the plane turned along the path, reduced motion takes the scene down...
@@ -331,11 +331,12 @@ test.describe("the pinned scene", () => {
     expect((await sceneState(page)).ride).toBe(4);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(page.locator(SCENE)).not.toBeAttached();
-    // ...and it comes back at Movers.
-    await scrollToY(page, movers);
+    // ...and it comes back at Movers. The page above the Journey is another height with reduced
+    // motion (the gallery's photos wrap into rows), so Movers is found again in each layout.
+    await scrollToY(page, await movers());
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await waitForScene(page);
-    await nextFrames(page);
+    await holdAt(page, await movers());
     expect((await sceneState(page)).ride, "Movers' vehicle, alone").toBe(1);
     expect(await vehicle.getAttribute("transform"), "turned once, as on the first setup").toBe(first);
   });
@@ -401,7 +402,7 @@ test.describe("the progress rail", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
   });
 
   test("marks the level on the screen as the visitor scrolls, and the ones passed", async ({ page }) => {
@@ -497,7 +498,9 @@ test.describe("the static layout", () => {
     await failTheChunk(page);
     await page.goto("/");
     await waitForReady(page);
+    await scrollNearJourney(page);
     await expect(page.locator(`#${JOURNEY_ID}[data-static]`)).toBeAttached({ timeout: 5000 });
+    await scrollToY(page, 0);
     await expectStatic(page);
     // It took its room from the first paint: taking it away would move everything below it.
     expect((await layoutState(page)).beat, "the night beat keeps its room").toBe(true);
@@ -506,7 +509,7 @@ test.describe("the static layout", () => {
   test("takes over if the motion fails after the scene armed: nothing pinned, each level's own sky and scene", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
     // What keepJourneyStatic (journey-static.ts) does when a level then fails to set up.
     await page.evaluate((id) => document.getElementById(id)!.setAttribute("data-static", ""), JOURNEY_ID);
     const state = await layoutState(page);
@@ -520,7 +523,7 @@ test.describe("the static layout", () => {
     await page.emulateMedia({ forcedColors: "active" });
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
     const state = await layoutState(page);
     expect(state.backdrop, "no backdrop").toBe(false);
     expect(state.scenes, "every level shows its own scene").toBe(LEVELS.length);
@@ -549,7 +552,7 @@ test.describe("on a short laptop screen, where each level is taller than the scr
     test.setTimeout(60_000);
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
     const taller = await page.locator(".journey-level").first().evaluate((level) => level.getBoundingClientRect().height - window.innerHeight);
     expect(taller, "the level is taller than the screen").toBeGreaterThan(10);
     for (const [index, level] of LEVELS.entries()) {
@@ -572,7 +575,7 @@ test.describe("on a screen too short for the rail", () => {
   test("keeps the rail in the page, not pinned: each link comes onto the screen as it takes focus", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForScene(page);
+    await startTheMotion(page, "data-scene");
     expect((await layoutState(page)).pinned.sort(), "only the backdrop and the Stars finale's square pin").toEqual(["journey-backdrop", "stars-finale-frame"]);
     const links = page.locator(".journey-rail a");
     const screen = page.viewportSize()!.height;

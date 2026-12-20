@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { STARS_ID } from "../../src/content/journey";
+import { JOURNEY_ID, STARS_ID } from "../../src/content/journey";
 import { LEVELS, type Level } from "../../src/content/levels";
 import { atPlaces, parseDecimal } from "../../src/lib/abacus/decimal";
 import { sumPlaces } from "../../src/lib/abacus/sum";
@@ -33,6 +33,37 @@ export async function scrollToTopOf(page: Page, id: string): Promise<void> {
       }, id),
     )
     .toBe(true);
+}
+
+/**
+ * The Journey's motion loads once the Journey is within a screen of the one on view (JourneyLoader).
+ * Four quiet sections now come between the hero and the Journey, so a visitor at the top has not
+ * started it. Scrolls to where it starts: the Journey's top a screen and a half below the screen's top.
+ */
+export async function scrollNearJourney(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((id) => {
+        const journey = document.getElementById(id);
+        if (!journey) throw new Error(`The page has no #${id}`);
+        const target = Math.max(0, Math.round(window.scrollY + journey.getBoundingClientRect().top - 1.5 * window.innerHeight));
+        if (Math.abs(window.scrollY - target) < 1) return true;
+        window.scrollTo(0, target);
+        return false;
+      }, JOURNEY_ID),
+    )
+    .toBe(true);
+}
+
+/**
+ * Starts the Journey's motion for a test that begins at the top of the page, and leaves the page there,
+ * as it was when the Journey followed the hero: scrolls near it, waits until `marker` (set on #journey
+ * once the chunk has set every level up, or armed the desktop scene) is there, and scrolls back up.
+ */
+export async function startTheMotion(page: Page, marker: "data-live" | "data-scene" = "data-live"): Promise<void> {
+  await scrollNearJourney(page);
+  await expect(page.locator(`#${JOURNEY_ID}[${marker}]`)).toBeAttached({ timeout: 10_000 });
+  await scrollToY(page, 0);
 }
 
 /** Scrolls to `y` and holds there, retrying while a smooth (Lenis) scroll is still under way. */

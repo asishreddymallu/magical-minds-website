@@ -41,19 +41,20 @@ export async function waitForHydration(page: Page): Promise<void> {
 const HERO_CLEARANCE_PX = 100;
 
 /**
- * Scrolls the home page until the hero is clearly out of sight, with `#journey` on screen. The hero
- * is a CTA zone, so the floating WhatsApp button only shows once it has gone. It retries until the
- * position holds: a smooth (Lenis) scroll still under way, from a wheel just before, would undo it.
+ * Scrolls the home page until the hero is clearly out of sight, with the section after it on screen.
+ * The hero is a CTA zone, so the floating WhatsApp button only shows once it has gone. It retries
+ * until the position holds: a smooth (Lenis) scroll still under way, from a wheel just before, would
+ * undo it. It stops at the hero's end: the Journey is further down, after the quiet sections.
  */
 export async function scrollPastHero(page: Page): Promise<void> {
   await expect
     .poll(() =>
       page.evaluate((clearance) => {
-        const journey = document.getElementById("journey");
-        if (!journey) throw new Error("The home page has no #journey section");
-        const { top } = journey.getBoundingClientRect();
-        if (top <= -clearance / 2) return true;
-        window.scrollTo(0, window.scrollY + top + clearance);
+        const hero = document.getElementById("hero");
+        if (!hero) throw new Error("The home page has no #hero section");
+        const { bottom } = hero.getBoundingClientRect();
+        if (bottom <= -clearance / 2) return true;
+        window.scrollTo(0, window.scrollY + bottom + clearance);
         return false;
       }, HERO_CLEARANCE_PX),
     )

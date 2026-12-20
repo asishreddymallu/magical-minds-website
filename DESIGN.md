@@ -130,6 +130,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **GSAP SplitText** | Text reveals (mask rise, word stagger), loaded only by the scenes that use it. Text that must be in place at first paint is split on the server instead |
 | **Lenis** | Smooth scroll (synced with ScrollTrigger) |
 | **Motion** (`motion/react`) | Hover, tap, toggles, star bursts, layout transitions |
+| **CSS scroll-driven animations** (`animation-timeline: view()`) | The home sections' heading rise, the marker draw, the floating beads and the testimonial depth. No JS; the final pose is the default, and the animation exists only where motion is allowed and the browser supports it |
 | **React Three Fiber + drei** | 3D abacus and journey vehicles |
 
 ### Timing tokens
@@ -155,11 +156,14 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **Letter bounce** | Kid-facing words only ("Starters!", "You did it!") |
 | **Star burst** micro-interaction | Primary buttons on click, badge unlocks |
 | **Magnetic buttons** | Primary CTAs, desktop only |
-| **Count-up stats** | Students, batches, years, competitions |
-| **Infinite gallery** | Student photos and trophies |
-| **Zero-gravity beads** | Floating beads in the background of the CTA sections |
+| **Odometer stats** | Students, batches, years, competitions: the digits roll like a counter as the stat scrolls into view; the final number is always in the HTML |
+| **Infinite gallery** | Student photos and trophies. On the home page a CSS marquee that pauses on hover and focus and has a visible "Pause photos" switch; under reduced motion the photos sit still in wrapped rows |
+| **Zero-gravity beads** | Gold beads floating in the night sky of the demo call to action (the end of the Journey), drifting and turning with the scroll |
 | **Day/night toggle** (sun ↔ moon) | Navbar; switching to night jumps to the Stars |
 | **SVG path draw** | The golden path connecting the 8 levels |
+| **Flash Anzan mini-game** | "Why abacus": digits flash one at a time, the visitor types the total, and gets a friendly result with a scrambled answer and a star burst. Never more than 3 flashes a second |
+| **Marker highlight** | A hand-drawn gold underline that draws in under a key phrase. Two phrases on the home page, no more: "in their heads" and "starts here" |
+| **Carousel depth** | Testimonials: the cards beside the centred one are smaller and fainter (and blurred on large screens) |
 
 ### Banned
 - Scroll-jacking that removes user control (scrubbing is fine, hijacking is not)
@@ -169,7 +173,9 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 - Cursor replacement on touch devices
 
 ### Accessibility and performance
+- **Anything that moves on its own for more than 5 seconds** (a marquee, an auto-advancing carousel) has a visible pause control (WCAG 2.2.2), and stops under reduced motion. **Nothing flashes more than 3 times a second** (WCAG 2.3.1): the Flash Anzan game enforces a minimum gap between numbers in code.
 - **`prefers-reduced-motion`:** every scene has a static version. Beads appear in their final positions, text appears without movement, the 3D canvas becomes a still image.
+- **Forced colours and larger text:** a control drawn with background colours (the Pause switch) names system colours under `forced-colors: active`; cards and tiles keep a transparent outline that forced colours draw, and the testimonials' dimming and blur are off there. Layout that depends on the width of text (the marker phrase, the beads beside JourneyEnd's text) is measured in `rem` and wraps, so it holds when the visitor raises the root text size.
 - **Scroll scenes and large areas:** animate only `transform` and `opacity` (plus `stroke-dashoffset` for SVG). Scroll-scrubbed tweens use a linear ease.
 - **Small UI states** (buttons, links, chips): may transition `color` and `background-color` for 300ms at most (150ms by default). Never transition `outline` or `box-shadow` on `:focus-visible`: the focus ring must appear instantly.
 - 3D: `dpr={[1, 1.5]}`, pause rendering when off-screen, lazy-load the canvas after first paint.
@@ -221,6 +227,9 @@ Logo left; links (Home, About, Programs, Competitions, Gallery, Contact) centre;
 
 **Login** always points to `process.env.NEXT_PUBLIC_PORTAL_URL` (e.g. `http://localhost:3000/login` in dev).
 
+### Sticky demo bar (phones)
+Below 768px the floating WhatsApp button becomes a row: a **"Book a free demo"** pill (gold, `rounded-full`, 56px tall) beside the round WhatsApp button, in the same place at the bottom of the screen, so the two never collide. It hides over every CTA zone (the hero, the end of the Journey, the footer, the booking form, and from 1024px the slot where the Journey's progress rail rises into place, so the two never overlap), while the menu is open and while the game's answer field has focus. From 768px only the WhatsApp button shows.
+
 ### Cards
 Ivory or white, `rounded-2xl`, coloured soft shadow, a gold star accent in one corner. Lift 4px on hover.
 
@@ -234,13 +243,15 @@ Cloudflare Turnstile, and a friendly success state with a star burst.
 
 | Route | Purpose |
 |---|---|
-| `/` | Hero (3D abacus), why abacus, **the Journey**, stats, testimonials, gallery strip, demo CTA |
+| `/` | Hero (3D abacus), why abacus (a Flash Anzan mini-game), stats, gallery strip, testimonials, **the Journey**, ending in the demo CTA. In that order: the page rises from daylight to night once, and everything before the Journey is on ivory |
 | `/about` | Latha's story, teaching approach, online classes twice a week, batches |
 | `/programs` | The 8 levels in detail, age guidance, class format |
 | `/competitions` | Institute-wide competitions, Sr/Jr categories, past winners |
 | `/gallery` | Infinite gallery: achievements, trophies, class moments |
 | `/faq` | Parent questions |
 | `/contact` | Book a free demo, WhatsApp, phone, email, social links |
+
+Stats, testimonials and gallery photos are only shown once the academy has supplied real ones, with written permission (docs/PLAN.md, Phase 6): until then production leaves those sections out. There is never an invented testimonial or number on the live site.
 
 ---
 

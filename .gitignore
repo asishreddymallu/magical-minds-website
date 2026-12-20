@@ -46,3 +46,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Gallery originals (they show children; only the encoded copies are committed)
+/content-source

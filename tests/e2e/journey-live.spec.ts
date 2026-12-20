@@ -6,7 +6,7 @@ import { REACH_LINE } from "../../src/lib/journey/progress";
 import { abacusDrawingValue, recordConsoleProblems } from "./abacus-helpers";
 import { expect, test } from "./fixtures";
 import { CLS_LIMIT, countViewTransitions, layoutShifts, waitForReady } from "./helpers";
-import { answerOnRods, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToRest, scrollToTopOf } from "./journey-helpers";
+import { answerOnRods, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollNearJourney, scrollToRest, scrollToTopOf, startTheMotion } from "./journey-helpers";
 
 /**
  * The live Journey (docs/PLAN.md, Phase 5b): the motion chunk JourneyLoader loads, and what it does
@@ -101,6 +101,10 @@ test.describe("loading the motion", () => {
   test("waits for load on a normal landing, then loads the chunk once the Journey is near", async ({ page }) => {
     const chunk = recordScriptsContaining(page, CHUNK_SIGNATURE);
     await page.goto("/");
+    await waitForReady(page);
+    await page.waitForTimeout(1000);
+    expect(await chunk(), "the Journey is screens away: its motion has not started").toEqual([]);
+    await scrollNearJourney(page);
     await waitForLive(page);
     const urls = await chunk();
     expect(urls, "one chunk holds the Journey's motion").toHaveLength(1);
@@ -153,6 +157,7 @@ test.describe("loading the motion", () => {
 
     await page.goto("/");
     await waitForReady(page);
+    await scrollNearJourney(page);
     await chunkRequested;
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
@@ -206,12 +211,13 @@ test.describe("starting the motion", () => {
     await failTheChunk(page);
     await page.goto("/");
     await waitForReady(page);
+    await scrollNearJourney(page);
     await page.waitForTimeout(1000);
     const without = await starsTop();
     await page.unroute(SCRIPTS);
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
     expect(Math.abs((await starsTop()) - without)).toBeLessThan(1);
   });
 
@@ -219,6 +225,7 @@ test.describe("starting the motion", () => {
     await failTheChunk(page);
     await page.goto("/");
     await waitForReady(page);
+    await scrollNearJourney(page);
     await expect(page.locator(`#${JOURNEY_ID}[data-static]`)).toBeAttached({ timeout: 5000 });
     await expect(page.getByRole("heading", { level: 2, name: JOURNEY.heading })).toBeAttached();
     await expect(page.locator(LIVE)).toHaveCount(0);
@@ -234,7 +241,7 @@ test.describe("starting the motion", () => {
     await page.emulateMedia({ forcedColors: "active" });
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
     const unreached = LEVELS.at(-2)!;
     const answer = page.locator(`#${unreached.slug} [data-answer]`);
     await expect(answer).toHaveText(writeAnswer(unreached.sum));
@@ -276,7 +283,7 @@ test.describe("a level on a tablet (768–1023px), as the visitor scrolls to its
       await page.setViewportSize(screen);
       await page.goto("/");
       await waitForReady(page);
-      await waitForLive(page);
+      await startTheMotion(page);
       for (const level of LEVELS) {
         await scrollGradually(page, await restScrollY(page, level.slug), 36);
         await expect.poll(() => levelState(page, level.slug), { message: level.name }).toMatchObject({ veil: "none", badgeOpacity: 1, badgeScale: 1 });
@@ -300,7 +307,7 @@ test.describe("a level, as the visitor scrolls to it", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
   });
 
   test("hides the answer as ? until the level rests, then shows it, while the spoken sum never changes", async ({ page }) => {
@@ -400,7 +407,7 @@ test.describe("the gold line on phones and tablets", () => {
   test(`draws itself with the scroll, to within ${SCRUB_TOLERANCE * 100}% at 25, 50 and 75%`, async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
     const level = LEVELS[3];
     const top = await page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top + window.scrollY, level.slug);
 
@@ -440,7 +447,7 @@ test.describe("scrolling stays the visitor's", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await waitForLive(page);
+    await startTheMotion(page);
   });
 
   test("a scroll lands where it was sent and stays there: nothing pins or snaps", async ({ page }) => {
@@ -467,7 +474,7 @@ test.describe("scrolling stays the visitor's", () => {
 test("reduced motion switched on mid-visit leaves every level final", async ({ page }) => {
   await page.goto("/");
   await waitForReady(page);
-  await waitForLive(page);
+  await startTheMotion(page);
   await scrollToTopOf(page, JOURNEY_ID);
   expect((await levelState(page, LEVELS[3].slug)).veil, "a level below waits, before the switch").toBe('"?"');
 
@@ -494,7 +501,7 @@ test("reduced motion switched on mid-visit leaves every level final", async ({ p
 test("solves every level for a visitor who jumps straight to it", async ({ page }) => {
   await page.goto("/");
   await waitForReady(page);
-  await waitForLive(page);
+  await startTheMotion(page);
   for (const level of LEVELS) await scrollToRest(page, level.slug);
   await page.waitForTimeout(SETTLE_MS);
   await expectEveryLevelFinal(page);
@@ -526,7 +533,7 @@ test("scrolls the whole Journey and back with a clean console and no long tasks"
   const problems = recordConsoleProblems(page);
   await page.goto("/");
   await waitForReady(page);
-  await waitForLive(page);
+  await startTheMotion(page);
   await page.waitForTimeout(500);
 
   const passes = [await longTasksWhileScrolling(page)];

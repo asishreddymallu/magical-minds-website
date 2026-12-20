@@ -17,7 +17,11 @@
     "test:e2e": "playwright test",
     "capture:still": "playwright test -c playwright.capture.config.ts abacus-still",
     "capture:frames": "playwright test -c playwright.capture.config.ts stars-frames",
-    "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e"
+    "encode:gallery": "node scripts/encode-gallery.mjs",
+    "build:published": "env -u PLACEHOLDER_CONTENT next build && node scripts/check-published-build.mjs",
+    "check:published": "node scripts/check-published-build.mjs",
+    "build:e2e": "PLACEHOLDER_CONTENT=show next build",
+    "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build:published && npm run build:e2e && npm run test:e2e"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -44,6 +48,7 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "axe-core": "^4.14.1",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "jsdom": "^29.1.1",

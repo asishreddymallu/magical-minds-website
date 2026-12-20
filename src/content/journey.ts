@@ -43,6 +43,9 @@ export function reachedAnnouncement(number: number, name: string): string {
 
 export const JOURNEY_END = {
   heading: "Your child's journey starts here",
+  /** The heading in two parts, the second under the gold marker: they read as `heading` (tested). */
+  headingStart: "Your child's journey",
+  headingMarked: "starts here",
   body: "Book a free demo class. We will find the right starting level for your child.",
   primaryCta: { label: "Book a free demo", href: "/contact" },
 } as const;

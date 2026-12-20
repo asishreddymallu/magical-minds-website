@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { waitForFonts, waitForHydration, waitForReady } from "./helpers";
+import { startTheMotion } from "./journey-helpers";
 
 const WHEEL_DISTANCE = 800;
 const NAVY_500 = "rgb(58, 70, 179)";
@@ -360,7 +361,7 @@ test.describe("scrubbed reveal (start pose in CSS), on the phone's gold line", (
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
     await waitForReady(page);
-    await expect(page.locator("#journey[data-live]")).toBeAttached();
+    await startTheMotion(page);
     const pieceOf = async (index: number) => (await linePieces(page))[index];
     const middle = 3;
     expect(isUndrawn(await pieceOf(middle)), "below the screen, it waits undrawn").toBe(true);

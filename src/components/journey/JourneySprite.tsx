@@ -1,9 +1,7 @@
 import { AbacusBody, AbacusGold, BEAD_PATH } from "@/components/abacus/AbacusSvg";
 import { JOURNEY_ABACUS_RODS } from "@/content/levels";
 import { beadPositionRules } from "@/lib/abacus/bead-css";
-import { JOURNEY_ABACUS_BODY_ID, JOURNEY_BEAD_ID, JOURNEY_BEADS_CLASS, STAR_SYMBOL_ID } from "./sprite-ids";
-
-const JOURNEY_ABACUS_GOLD_ID = "journey-abacus-gold";
+import { JOURNEY_ABACUS_BODY_ID, JOURNEY_ABACUS_GOLD_ID, JOURNEY_BEAD_ID, JOURNEY_BEADS_CLASS, STAR_SYMBOL_ID } from "./sprite-ids";
 
 const ABACUS_CSS = `.${JOURNEY_BEADS_CLASS}{fill:url(#${JOURNEY_ABACUS_GOLD_ID})}${beadPositionRules(`.${JOURNEY_BEADS_CLASS}`, JOURNEY_ABACUS_RODS)}`;
 

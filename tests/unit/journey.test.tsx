@@ -245,6 +245,15 @@ describe("the desktop stage (Phase 5c), as the server sends it", () => {
   it("tells the chunk each level's vehicle", () => {
     expect(LEVELS.map((level) => levelItem(level).dataset.vehicle)).toEqual(LEVELS.map((level) => level.vehicle));
   });
+
+  it("keeps the floating WhatsApp button off the rail with an empty, hidden no-button zone before it", () => {
+    const stage = page.querySelector(".journey-stage")!;
+    const slot = stage.querySelector(".journey-rail-slot")!;
+    expect(slot.hasAttribute("data-cta-zone")).toBe(true);
+    expect(slot.getAttribute("aria-hidden")).toBe("true");
+    expect(slot.childElementCount).toBe(0);
+    expect(slot.compareDocumentPosition(stage.querySelector(".journey-rail")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe("Skip the journey", () => {

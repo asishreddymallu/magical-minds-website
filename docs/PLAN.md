@@ -11,8 +11,8 @@
 | 2 | Layout | done |
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
-| 5 | The Journey | in progress: 5a, 5b and 5c done, 5d built (not committed) |
-| 6 | Other home sections | pending |
+| 5 | The Journey | done (5a–5d) |
+| 6 | Other home sections | in progress: 6a done (2026-12-21, not committed); 6b and 6c pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
 | 9 | Mobile, accessibility and performance | pending |
@@ -1256,13 +1256,183 @@ lint → typecheck → coverage (`src/lib` stays at 100%) → build → e2e (bud
 | Lighthouse mobile | Performance and Accessibility ≥ 90 (aim for 100) | 5a, 5b, 5d |
 | WebGL contexts | Exactly one (the hero's) | 5d |
 
-## Phase 6: Other home sections (Medium)
+## Phase 6: Other home sections (Medium; three parts, 6a–6c)
 
-**Files:** `src/components/home/` `WhyAbacus.tsx` (asymmetric, not three identical cards), `Stats.tsx`, `Testimonials.tsx` (accessible carousel with pause), `GalleryStrip.tsx` (CSS marquee, pauses on hover/focus), `DemoCta.tsx` (`data-cta-zone`); `src/components/ui/` `CountUp.tsx`, `ZeroGravityBeads.tsx`, `Card.tsx`, `SectionHeading.tsx`; `src/content/stats.ts`, `testimonials.ts`, `gallery.ts` (placeholders).
+The rest of the home page: why abacus (a Flash Anzan mini-game), stats, a gallery strip, testimonials, the demo call to action, a marker highlight, and a phone-only "Book a free demo" bar. Planned 2026-12-21; the decisions below were approved the same day.
 
-**Risks:** placeholder vs real photos (parental permission); marquee off under reduced motion; keep quiet sections between big scenes.
+### What shaped this plan
 
-**Verify:** full-page `/` screenshots; unit tests of count-up formatting; axe check of the carousel.
+1. **There is almost no room for JS before `load`: 0.39 KB** (261.71 KB measured against 262.1). Any client component in the page loads before `load`. So every section is a server component, and as much as possible is pure CSS: the marquee, the marker, the bead drift, the carousel depth and the pause switch. The rest goes into one lazy chunk, loaded by the existing `JourneyLoader` island with a second `import()` (6b), not by a new island. The phone demo bar is folded into the floating WhatsApp button (6c).
+2. **The home document has 1.9 KB left** (29.46 of 31.4 KB gz), so four more sections need a higher budget (D17).
+3. **The floating WhatsApp button already sits where a sticky bar would go.** Two bottom bars on a phone would collide, so the demo bar takes exactly the button's footprint.
+4. **Moving content that lasts over 5 s needs a pause (WCAG 2.2.2).** The marquee and the auto-advance get visible pause controls. The beads drift with scroll, not on a timer.
+5. **The e2e tests run against one production build.** If unpublished sections never render in production, e2e cannot see them, so a build-time flag shows them (D21).
+6. **Scroll-driven CSS (`animation-timeline: view()`)** draws the marker, the heading mask rise and the bead drift with no JS. It sits under `@supports` and `prefers-reduced-motion: no-preference`; a browser without it gets the final pose. The start pose only exists where it can finish (the Phase 1 reveal pattern).
+
+### Decisions (approved)
+
+These continue the numbering after Phase 5's D7–D12.
+
+- **D13. Section order: daylight first.** Hero → Why abacus → Stats → Gallery strip → Testimonials → Journey → JourneyEnd (the demo CTA) → footer. The page rises from day to night once (DESIGN.md §1); DESIGN.md §9's list changes to match. The quiet sections sit between the hero and the Journey. Rejected: §9 as it was written (Journey, then stats, testimonials and gallery, then a second demo CTA), which gives two demo CTAs close together and a night-to-day jump after the stars.
+- **D14. JourneyEnd is the demo CTA.** It gets the zero-gravity beads in its night sky and keeps its copy, Login, `data-cta-zone`, `data-ends-with-demo` and its role as the skip link's target. There is no second CTA section.
+- **D15. Sticky "Book a free demo" on phones (6c).** Below 768px the WhatsApp button becomes a row: a "Book a free demo" pill plus the round WhatsApp button, 56px tall, inside the button's footprint. It shows site-wide on phones, hides over CTA zones, while the menu or the loader is open, and while the game's answer field has focus (CSS `:has()`). From 768px it is not shown.
+- **D16. JS before `load`:** keep 262.1 KB as the target. If 6b or 6c measures over, up to 262.6 KB is allowed, and the exact figure is reported.
+- **D17. Home document:** the budget goes from 31.4 to 37.0 KB gz, measured with placeholder content on (the worst case).
+- **D18. Gallery photos are pre-encoded with sharp** (`npm run encode:gallery`, like the stills): AVIF and WebP at fixed sizes, a dominant colour behind each photo instead of blur data, and byte caps a unit test checks. No `next/image` optimiser (Next 16 needs `qualities` set, and Vercel bills image transforms).
+- **D19. Flash difficulty steps** have neutral names until the academy confirms speeds: Warm-up (3 × 1-digit, 1.2 s each), Quick (4 × 1-digit, 0.8 s), Lightning (5 × 2-digit, 0.7 s). "Slower pace" multiplies every interval by 1.75. Numbers can never start less than 400 ms apart (2.5 a second, under the 3-a-second limit), enforced in `lib`, not only in the settings.
+- **D20. Pausing motion.** Marquee: a visible "Pause photos" switch, a native checkbox with `:has()`, so no JS; it also pauses on hover and focus. Testimonials: auto-advance every 7 s only while fully on screen, stopped for good by any interaction, a Pause button first in tab order, none under reduced motion (6c). Beads: drift tied to scroll.
+- **D21. Placeholder gate.** Unpublished content renders in `next dev`, and in a build made with `PLACEHOLDER_CONTENT=show` (the gate's build, so e2e can test it); either way it carries a visible PLACEHOLDER badge. A plain `next build` never renders it, and with `VERCEL_ENV=production` the env parser rejects the flag, like the localhost check.
+- **D22. Testimonials:** three or more published make a carousel; one or two show as a plain stacked pair.
+
+Until the academy's content arrives, production shows: Hero, Why abacus (the game needs no content), Journey and JourneyEnd. Stats, testimonials and the gallery stay hidden.
+
+### Sections
+
+- **Why abacus** (`#why-abacus`, ivory). Asymmetric: copy in 5 columns with the marker under "in their heads", the game in 7 columns in an ivory-deep panel with a navy rim, like a flash card. Phones: copy first. Before the chunk, and without JS, the panel shows a static sample round ("Add these in your head: 4, 7, 2, 8, 5") with a `<details>` that reveals the total, 26; the game swaps in on `data-ready` in the same grid cell, so nothing shifts.
+  - Play (6b): difficulty is a native radio group; Start shows "Ready…" for 600 ms; each number shows in a fixed box (Outfit tabular, `clamp(5rem, 20vw, 9rem)`) for 75% of its interval with a blank gap between; Stop and Escape end a round. The answer field is `inputmode="numeric"`, `enterkeyhint="done"`, focused after the last number. Right: "Yes! 26. That's abacus thinking." with a scramble-decoded answer and a star burst. Wrong: "So close: it was 26", the full sum, "Try again" or "Next level". No shaming, no answer timer.
+  - Screen readers: the visual digit is `aria-hidden`; a polite live region speaks each number, then "Type your total"; "Slower pace" is offered in an sr-only hint.
+  - Reduced motion: each number is added to a visible list at the same pace and stays, so luminance only ever rises. Only digits change, inside the panel: no full-area colour change.
+- **Stats** (`#stats`, ivory, quiet). Not cards: one lead figure, large, on the left; the rest a list on the right, split by thin gold rules. The server sends the final numbers as text (en-IN grouping). In 6c the chunk turns stats still below the screen into digit strips that roll on entry (transform only, ≤ 1 s, staggered per column, `ease-out-expo`); stats on screen stay as they are. Screen readers get the text once.
+- **Gallery strip** (`#gallery-strip`, navy-50 band). A CSS marquee of the photo row and an `aria-hidden` copy (empty alt), `translateX(-50%)` over about 50 s, linear; paused by `:hover`, `:focus-within` and the Pause switch; `content-visibility: auto` off screen. Reduced motion: the copy is dropped and the row is a horizontal scroll-snap list. Lazy images with fixed width and height. Ends with a "See the gallery" link to `/gallery`.
+- **Testimonials** (`#testimonials`, ivory, quiet before the Journey). Base, working without JS: a scroll-snap row of `<figure><blockquote>` items in a labelled, focusable scroller (arrow keys scroll it). Depth in pure CSS: a `view(inline)` timeline scales the side cards to about 0.9 and 0.7 opacity (kept above AA); blur (2 px) only from 1024px and not on low-end devices. 6c adds Previous, Next and Pause, auto-advance, and a polite "Testimonial 2 of 5" on manual changes. All slides share one grid row, so nothing shifts. A gold Outfit quote glyph, no icons.
+- **JourneyEnd as the demo CTA.** About 8 beads from the Journey sprite drift and turn on a `view()` timeline as the section scrolls in (transform only, under `@supports`, still under reduced motion). The marker goes under "starts here".
+- **Marker highlight** (`ui/MarkerHighlight.tsx`). A server `<span>` with a hand-drawn SVG path (`pathLength=1`); drawn by default, and under `@supports (animation-timeline: view())` with motion allowed it draws in as the span enters. Gold under navy text on ivory (a shape, not text). Used exactly twice: "in their heads" and "starts here".
+- **Section headings** (`ui/SectionHeading.tsx`): an eyebrow plus an h2 with a CSS scroll-driven mask rise, under the same gating.
+
+### Files
+
+| File | Action | Part | Why |
+|---|---|---|---|
+| `src/content/stats.ts`, `testimonials.ts`, `gallery.ts` (+tests) | NEW | 6a | Each holds `published: false` and PLACEHOLDER entries. Tests: a published section has no placeholder entry, and every entry has its consent, alt text and "as of" date |
+| `src/content/home.ts` | UPDATE | 6a | Why-abacus copy, section headings |
+| `src/lib/content/publish.ts`, `src/lib/env/parse-placeholder-content.ts`, `placeholder-content.ts` (+tests) | NEW | 6a | `sectionMode()`: hidden, placeholder or published; the flag is rejected in production (D21) |
+| `src/components/home/WhyAbacus.tsx`, `Stats.tsx`, `GalleryStrip.tsx`, `Testimonials.tsx`, `PlaceholderBadge.tsx` | NEW | 6a | Server components |
+| `src/components/ui/SectionHeading.tsx`, `MarkerHighlight.tsx` | NEW | 6a | Shared pieces |
+| `src/components/journey/JourneyEnd.tsx` | UPDATE | 6a | The beads and the marker (D14) |
+| `src/app/page.tsx` | UPDATE | 6a | The order (D13), each section gated by `sectionMode` |
+| `src/app/home-sections.css` (imported by `globals.css`) | NEW | 6a | `globals.css` is already 1,470 lines; splitting CSS by route is left to Phase 9 |
+| `scripts/encode-gallery.mjs`, `public/images/gallery/`, `package.json` | NEW, UPDATE | 6a | D18, plus generated brand-palette PLACEHOLDER tiles (no stock photos); the gate builds with `PLACEHOLDER_CONTENT=show` |
+| `DESIGN.md` §6 and §9, `docs/PLAN.md` | UPDATE | 6a | The order (D13), the new approved effects; this section |
+| `src/lib/flash/rounds.ts`, `schedule.ts`, `answer.ts` (+tests) | NEW | 6b | Seeded numbers (digit ranges, no consecutive repeats); the onset schedule with the 400 ms floor; answer parsing and result |
+| `src/components/home/FlashGameShell.tsx`, `live/HomeLive.tsx`, `live/flash-game.ts` | NEW | 6b | The lazy chunk: imperative DOM work, every write undone on revert, `QuietBoundary`, `addOrKeepStatic` |
+| `src/components/journey/JourneyLoader.tsx` (+test) | UPDATE | 6b | A second store and `import()` for `HomeLive`: after `load` and the loader, once any `[data-home-live]` is within a screen, or at once on focus or pointer inside one. It loads under reduced motion too (the game is needed); never with JS off |
+| `src/lib/home/odometer.ts`, `carousel.ts` (+tests), `live/odometer.ts`, `live/carousel.ts` | NEW | 6c | Digit-strip offsets and timings ≤ 1 s; carousel index and auto-advance rules |
+| `src/components/layout/WhatsAppButton.tsx` → `FloatingActions.tsx` | UPDATE | 6c | The demo pill on phones (D15) |
+
+### Budgets
+
+| Item | Budget |
+|---|---|
+| JS before `load` (375px, returning visit) | ≤ 262.1 KB; up to 262.6 KB if needed (D16). 6a adds no client code |
+| `HomeLive` chunk (6b, 6c) | ≤ 10 KB gz, after `load` only, never with JS off |
+| Home document | ≤ 37.0 KB gz with placeholders on (D17) |
+| Server elements Phase 6 adds | ≤ 300; strips, controls and the game's working DOM are made by the chunk, so they are not hydrated |
+| Hydration at 4× CPU | ≤ +3 ms over 5d, side by side in the same session (the A/B method) |
+| CSS | ≤ +4 KB gz (it blocks rendering) |
+| Gallery | Photos pre-encoded: ≤ 30 KB each for the phone AVIF; nothing loaded at the top of the page |
+| LCP, CLS, Lighthouse, long tasks | The H1 stays LCP at all widths; CLS < 0.01 (chunk start-up and hash landings included); Lighthouse mobile ≥ 90, aiming for 100; no task over 50 ms at 4× CPU while scrolling or playing |
+
+### Tests
+
+- **Vitest** (`src/lib` stays at 100%): the publish gate in all three modes, the production rejection, a server render with the flag off with no Stats, Testimonials, Gallery or "PLACEHOLDER"; content consent, alt text and as-of date; (6b) the flash-rate test, for every difficulty and pace and 1,000 seeded rounds, every onset gap ≥ 400 ms and no 1 s window with more than 3 onsets, plus the round and answer logic; (6c) odometer offsets and durations, carousel rules.
+- **Playwright** (375, 1024, 1440): the sections in the placeholder build with their badge, each with motion, reduced motion and JS off; the marquee moves and pauses (hover, focus, switch) and stops under reduced motion; the testimonials row scrolls by keyboard and has no serious axe issue; the marker and headings in their final pose without motion; the beads move only with scroll; the published-only render of `/`; (6b) the flash-rate test on the live game, play, right and wrong answers, no motion and no JS paths; (6c) the odometer, the carousel controls, the demo bar's box never meeting a CTA's, and not shown from 768px. LCP and CLS on `/`, `/#why-abacus`, `/#testimonials` and `/#journey`.
+- **Screenshots** `screenshots/phase-6{a,b,c}/`.
+
+### Parts (each: gate → Lighthouse → reviews → "as built" → commit after the user's OK)
+
+- **6a: static sections and the trust gate.** No new client JS. Content files and the gate, SectionHeading, the marker, the Why-abacus static sample, Stats (final numbers), the CSS gallery marquee, the CSS-depth testimonials row, the JourneyEnd beads, the page order, the image script, DESIGN.md and PLAN.md. Commit: `feat: phase 6a home sections - publish gate, why abacus, stats, gallery strip, testimonials, marker`
+- **6b: the Flash Anzan game.** The `JourneyLoader` second import, the `HomeLive` chunk, `lib/flash`, the game, the flash-rate tests. The first JS-before-`load` measurement of Phase 6. Commit: `feat: phase 6b flash anzan mini-game - lazy home chunk, flash-rate cap, screen-reader pace`
+- **6c: motion on the quiet sections, and the demo bar.** The odometer, carousel controls and auto-advance, `FloatingActions`. Commit: `feat: phase 6c odometer stats, testimonial carousel controls, phone demo bar`
+
+### Risks
+
+| Risk | Level | Mitigation |
+|---|---|---|
+| JS before `load` (0.39 KB left) | HIGH | No new island; the bar folded into an existing component; measured in 6b and 6c; D16 fallback |
+| Moving the Journey down breaks Phase 4 and 5 e2e | MEDIUM | Helpers find elements by id, not by assumed position |
+| Photosensitivity or screen-reader pacing in the game | MEDIUM | 400 ms floor in `lib`, flash-rate tests, no full-area changes, slower pace, no answer timer, list mode under reduced motion |
+| The phone keyboard covers the game | MEDIUM | Display above the field; scroll the field into view on `visualViewport` resize; the bar is hidden while it has focus |
+| Lenis and horizontal scrollers | MEDIUM | `data-lenis-prevent-wheel` on the scrollers if the wheel tests show interference |
+| Scroll-driven CSS support varies | LOW | `@supports` gate; the final pose by default |
+| Production home is short until content arrives | Accepted | The trust rule; sections switch on with `published: true` |
+| Blur cost on Android | LOW | Blur only from 1024px and not on low-end devices |
+
+### Content wanted from the academy
+
+1. **Stats** (3–4): real figures with an "as of" date (students taught in total, students or batches now, years teaching, competitions held or medals won). Exact numbers, or a "500+" style figure only when it is true.
+2. **Testimonials** (3–6): parents' words verbatim, each with written permission to publish, how they want to be named (first name and city, or initials), the child's level (optional) and the date. Any trimming is shown to them first.
+3. **Gallery photos** (8–16): students with the abacus, trophies, certificates, class moments; written parental permission for website use; at least 1,600 px on the long side; a line saying what each shows (for the alt text).
+4. **Flash Anzan:** whether the academy uses flashing-number practice (if not, the copy softens to "mental maths like this"), and typical speeds per level if the steps should take the Journey levels' names (D19).
+5. **Sign-off** on the Why-abacus copy, since it describes how they teach.
+
+### 6a as built (2026-12-21)
+
+The static half of the home page's other sections, and the trust gate that keeps invented content off the live site. No new client JS. Not committed. What's built:
+- **The order** (D13): Hero → Why abacus → Stats → Gallery strip → Testimonials → Journey → JourneyEnd. `page.tsx` renders each content section through `sectionMode(published, SHOW_PLACEHOLDER_CONTENT, entries)`: `published`, `placeholder` (a visible PLACEHOLDER badge) or `hidden` (nothing at all, also when a section has no entries).
+- **The gate** (D21): `lib/env/parse-placeholder-content.ts` accepts `PLACEHOLDER_CONTENT` as `show` or unset (anything else throws), throws when `show` meets `VERCEL_ENV=production`, and otherwise shows placeholders when the flag is `show` or `NODE_ENV` is not production. `placeholder-content.ts` (server-only) exports the one constant. `sectionMode` also looks at the entries: a section holding any stand-in stays out of a production build even if its `published` flag was flipped by hand. `npm run build:e2e` is `PLACEHOLDER_CONTENT=show next build`. `npm run build:published` is a plain build (the flag unset) followed by `scripts/check-published-build.mjs`, which reads what the build serves for `/` (`index.html`, `index.rsc`, `index.segments`, `.next/static`) and fails on `PLACEHOLDER`, `data-placeholder-badge` or `images/gallery/`. `npm run gate` runs lint, typecheck, the unit tests with coverage, `build:published`, `build:e2e`, then Playwright.
+- **Content files** (`src/content/stats.ts`, `testimonials.ts`, `gallery.ts`): each `published: false`, each entry marked `placeholder: true`. Tests: a published section may hold no placeholder entry; consent, alt text and "as of" month are checked; testimonials export `CAROUSEL_MIN = 3` (D22).
+- **Why abacus** (`#why-abacus`): copy beside a flash-card panel with the sample round 4, 7, 2, 8, 5 and a native `<details>` that shows the total, summed in code (26). It is the whole section until 6b's chunk swaps the game in.
+- **Stats** (`#stats`): final numbers as text, en-IN grouping, "As of December 2026", one lead figure sized with container query units so "1,200+" stays inside its column from 320px to 1440px (it overflowed at 1024px before that).
+- **Gallery strip** (`#gallery-strip`): a CSS marquee (`strip-slide`, 6 s a photo), two rows with the second `aria-hidden` and `alt=""`. It pauses on hover, on `:focus-within` and with the "Pause photos" switch (a checkbox read by `:has()`). `content-visibility: auto` off screen. Photos are `<picture>` AVIF/WebP at two sizes, `loading="lazy"`, with width, height and an average colour from `gallery-encoded.ts`. With reduced motion the copy and the switch go and the photos wrap into rows.
+- **Testimonials** (`#testimonials`): a labelled, focusable scroll-snap row (arrow keys), with a `view(inline)` timeline that steps the side cards back (scale 0.9, opacity 0.7, blur from 1024px on a capable device); under three, a stacked pair.
+- **JourneyEnd** (D14): eight beads from the Journey sprite drift and turn on a `view()` timeline (still under reduced motion), and the heading's "starts here" has the marker.
+- **Shared pieces:** `SectionHeading` (eyebrow, h2 that rises under `view()`, optional badge) and `MarkerHighlight` (an SVG path with `pathLength=1`, drawn by default and drawing in under `@supports` with motion allowed). `PlaceholderBadge` is a plain span with `data-placeholder-badge`.
+- **Images** (D18): `npm run encode:gallery` reads originals from `content-source/gallery/` (gitignored; at least 1,600px) or, with none there, draws eight brand-palette PLACEHOLDER tiles. It writes `public/images/gallery/<name>-{s,l}.{avif,webp}` (32 files, 248 KB, each under its cap) and the generated `src/content/gallery-encoded.ts`. A run adds to that manifest instead of replacing it, because the originals are not in the repository and a machine holding only some of them must not delete the rest; encoding real originals drops the tiles, and `--prune` keeps only what the run encoded.
+- **CSS:** `src/app/home-sections.css`, imported by `globals.css`, all in `@layer components`.
+- **Tests added:** 98 unit files, 1,459 tests, `src/lib` still 100% (870/870 statements, 445/445 branches, 255/255 functions, 718/718 lines); `check-published-build.test.ts` runs the post-build scan against synthetic builds. Playwright: `home-sections.spec.ts` (order, badges, stats columns, no sideways scroll, axe on each section settled on screen and with reduced motion, the marquee's movement and four ways to stop it, reduced motion's rows, no JS, photos asked for only once near, keyboard scrolling of the row, the depth, final poses of headings and markers, the beads' drift and their clearance from the text at 100%, 150% and 200% root text size, a marked phrase on screen at 200%, forced colours (the Pause switch's state, the cards' edge, no dimming), LCP not a photo and CLS on `/`, `/#why-abacus`, `/#testimonials`, `/#journey` and through a scroll of the whole page); `home-screens.spec.ts` for the screenshots. Gate (lint, typecheck, unit tests with coverage, `build:published`, `build:e2e`, Playwright with 4 workers), run on the final tree: **787 passed, 128 skipped, 0 failed** (7.6 min). The skips are the published-only describe and the per-project skips.
+
+**Measures** (the 5d commit rebuilt in the same session and served beside this build, the A/B method; 375px, returning visit):
+
+| Item | 5d | 6a | Budget |
+|---|---|---|---|
+| Home document, gz | 30,182 B (29.5 KB) | **35,744 B (34.9 KB)**, 255.0 KB raw | ≤ 37.0 KB (D17) |
+| **JS before `load`, gz** | 267,983 B (**261.70 KB**), 12 scripts | **267,983 B (261.70 KB)**, the same 12 scripts | ≤ 262.1 KB (D16's 262.6 not needed) |
+| CSS, gz | 11,596 B (52.9 KB raw) | 13,954 B (63.9 KB raw), +2.4 KB | ≤ +4 KB |
+| Elements at `load` | 979 | 1,221, +242 | ≤ +300 |
+| Hydration at 4× CPU (median of the long task before `data-hydrated`, runs interleaved) | 52–58 ms | 53–62 ms: **+1 to +5 ms** over four runs (+5, +1, +5, +3). The last two, pooled (43 and 44 samples): 57 → 61 ms, **+4 ms** | ≤ +3 ms: **at the limit, over it in two runs of four** |
+| Journey motion chunk | 9.3 KB | 9.3 KB, loaded only once the Journey is within a screen | ≤ 15 KB |
+| Stars player | 1.9 KB | 1.9 KB | ≤ 4 KB |
+
+Lighthouse mobile (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU): returning visit Performance 100, Accessibility 100, Best practices 96 (†), LCP 0.90–0.91 s, TBT 6–32 ms, CLS 0; first visit Performance 100, Accessibility 97 (\*), Best practices 100, LCP 0.91 s, TBT 0 ms, CLS 0.0003 (measured on the final build, after the review fixes). † Chrome without a GPU logs WebGL "no context" errors while the hero keeps its SVG, and Lighthouse notes that a production build ships no source maps. \* As in 4b: axe reads the hero sub-line partway through its word reveal (the only node it names).
+
+JS before `load` is exactly the bytes of the 5d build: 6a adds no client code, and every new byte is HTML, CSS and images. That leaves 0.40 KB of the 262.1 KB for 6b and 6c, as the plan said.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| Reduced motion: the gallery is a horizontal scroll-snap list | The photos wrap into rows, smaller; the second pass and the switch are not drawn | A scroller needs a tab stop, and the moving strip never had one. Wrapped rows need no scrolling at all |
+| (not planned) | The Journey's chunk loads once `#journey` is within a screen, so a visitor at the top of the page no longer fetches it (9.3 KB) | The Journey used to sit under the hero, which made it "near" at `load`. Now four sections come between. It is a saving, and the JS-before-`load` figure does not change |
+| (not planned) | `.journey-rail-slot`, an empty `aria-hidden` `data-cta-zone` in the Journey's stage from 1024px, as tall as the rail's slot (`--rail-top` + the rail's height; the `--rail-*` properties moved from `.journey-rail` to `.journey-stage`) | The e2e overlap test found the progress rail rising through the WhatsApp button's corner as the Journey scrolls in. The hero above the Journey used to hide the button for that stretch by accident. Hidden while the slot is on screen, the button is back once the rail is pinned mid-screen. Reduced motion needs it too: the rail then scrolls with the page |
+| `@axe-core/playwright` (a Phase 9 tool, brought forward) | `axe-core` as a dev dependency (4.14.1, already installed through `eslint-config-next`) and a 50-line helper, `tests/e2e/axe.ts`, which injects it into the page | Nothing new to download; the same rules (WCAG 2.0–2.2 A and AA), serious and critical only |
+| Journey spec helpers find the Journey by id | `scrollPastHero` now stops at the hero's end; `scrollNearJourney` and `startTheMotion` (scroll near, wait for `[data-live]` or `[data-scene]`, return to the top) start the motion; the chunk tests, the budgets and the pinned-scene tests use them | The motion no longer starts at `load` |
+| (not planned) | The pinned scene's re-arm test finds Movers again in each layout | With reduced motion the gallery's rows change the page's height above the Journey, so a scroll offset saved before the switch pointed a few pixels off |
+| 6a ships the unit tests for the gate | Also a post-build scan, `scripts/check-published-build.mjs` (`npm run build:published`, which the gate runs before `build:e2e`), and a published-only Playwright check run by hand against a production build: `E2E_CONTENT=published E2E_BASE_URL=http://localhost:3102 npx playwright test tests/e2e/home-sections.spec.ts` (the other tests skip themselves) | The gate's e2e build shows placeholders, so by itself it proves nothing about production. The scan reads the page's served files (not the server bundle, which always holds the stand-in code). The production build shows Hero, Why abacus, Journey and JourneyEnd, with no stand-in text and no gallery file requested |
+| `.next` is one build | The gate builds twice, plain (scanned) and then with the flag (the e2e tests need it), so `.next` ends as the flagged build; run `npm run build:published` before serving the production render | The two builds differ in which sections they hold |
+| (not planned) Hydration within +3 ms | **+1 to +5 ms** over four runs, about +3 to +4 pooled: at the limit, not clearly inside it | 6a adds no JS, but React still walks the 242 new elements. Candidates if it must come down: drop the gallery's second loop row (about 130 elements) for a CSS-only loop, or render the testimonials' cards plainly until they are near |
+| The headings' mask rise | `clip-path` on `.rise` only under `@supports (animation-timeline: view())` with motion allowed | A browser without it must get a heading with nothing clipped |
+| Placeholder tiles | Committed in `public/images/gallery/` (248 KB), so a production deploy carries files no page references | The encoder is deterministic, and the tiles are what the gallery e2e tests photograph. The real photos replace them |
+
+**Found while testing, and fixed**
+- The reduced-motion gallery overflowed its screen: the wrapped row kept the moving track's flex width (1,201px at a 375px screen), clipped. The track is a block there now.
+- The rail and the WhatsApp button (above).
+- The lead stat at 1024px (above).
+
+**Review notes** (two reviews of the finished 6a, a React/TypeScript one and an accessibility one; neither found a CRITICAL or HIGH issue)
+
+Fixed after the code review:
+- *The publish gate trusted a hand-flipped boolean.* `sectionMode(published, showPlaceholders, entries)` now also reads the entries: a section holding a stand-in is `hidden` in production whatever its flag says (unit tests cover it).
+- *The production render was proven by hand only.* `npm run build:published` and `scripts/check-published-build.mjs` (above) are in the gate.
+- *The encoder deleted what it did not just encode,* which on a fresh clone (no originals) would have wiped real photos from the manifest. It merges now; `--prune` is the explicit way to remove.
+- Smaller: `GALLERY_ENCODED` is `Partial<Record<…>>`, so a missing entry is a type error to handle; the unused `--testimonial-count` style is gone; the stats list has a label-uniqueness test (it is keyed by label); the gallery test checks the large size's height (576) as well as the small; the sample's total was read twice by a screen reader (a `.sr-only` copy beside the visible sum), so the copy and its `totalLabel` string are gone; `axe.ts` cited a section DESIGN.md does not have.
+
+Fixed after the accessibility review (DESIGN.md's Accessibility list has a line for them):
+- *Pause switch invisible in forced colours* (1.4.11): its track and thumb were background colours, so both became the page colour. Under `forced-colors: active` they name `ButtonText`, `Highlight` and `HighlightText`.
+- *Marked phrase clipped at a large text size* (1.4.4): `white-space: nowrap` on `.marker` is gone, so the phrase wraps inside itself only when it is wider than its column.
+- *Beads could end up behind JourneyEnd's text when the text is larger:* from 1024px each bead stops 1.5rem short of a rem-sized text column (`--clear`), so it moves out with the text and is clipped by the section instead of overlapping; the heading is capped at `max-w-2xl`. The old test only counted the beads; it now measures their boxes against the text and the buttons at 100%, 150% and 200% root size, and fails with the clamp off.
+- Smaller: the testimonial scroller's focus ring is drawn inside (it is full width, so an outside ring was half off screen); the `:has()` pause has its own rule so an engine without `:has()` keeps the hover and focus pauses; `role="list"` on the sample's `ol` (Safari drops the role and the name once the bullets are removed); the cards and tiles keep a transparent outline that forced colours draw, and the testimonials' dimming and blur are off in forced colours; `scroll-padding-bottom: 5.5rem` so the floating WhatsApp button does not cover a control scrolled to the bottom edge.
+
+Left as they are: `isMonth` is used only by tests, and `Testimonial.date` and `GalleryPhoto.kind` are not read yet (6b and the real content will); the D17 budget (37.0 KB) is loose against 34.9 KB, which is fine to keep for 6b and 6c.
 
 ## Phase 7: Inner pages (Medium)
 
