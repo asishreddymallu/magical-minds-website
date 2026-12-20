@@ -11,7 +11,7 @@
 | 2 | Layout | done |
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
-| 5 | The Journey | in progress: 5a and 5b done, 5c built (not committed), 5d next |
+| 5 | The Journey | in progress: 5a, 5b and 5c done, 5d built (not committed) |
 | 6 | Other home sections | pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
@@ -1038,6 +1038,205 @@ At the Stars level the beads scatter into gold stardust that swirls together int
 - Screenshots (`phase-5d/`): Stars at start, middle and end at 375, 1024 and 1440; the reduced-motion final frame; the toggle landing.
 
 **Commit:** `feat: phase 5d stars finale - pre-rendered frame sequence, canvas player, posters`
+
+### 5d as built (2026-12-20)
+
+At the Stars level the abacus at 1,764 bursts into gold stardust that gathers into the Magical Minds logo, played frame by frame on a 2D canvas as the visitor scrolls; everyone else gets a poster of the last frame. Not committed. What's built:
+- **The renderer** (development only): `/dev/stars-frames` (`page.tsx`, `StarsFrames.tsx`, `finale-scene.ts`), `notFound()` in production, like `/dev/abacus-still`.
+  - A plain three.js scene on an opaque navy-950 sky: the hero's bead parts (`BEAD_REFS` and `BEADS_PER_ROD`, now in `lib/abacus/model.ts`), the abacus drawn through a multisampled half-float pass, 3,000 gold specks with an additive glow, and an additive halo behind the logo.
+  - The logo is `public/brand/logo.png` at its own 512px, one texel to a pixel, never larger (D12). Its targets for the dust are sampled from the logo's opaque pixels.
+  - Deterministic: frame *i* of *n* is the time *i*/(*n* − 1), with no clock, and the dust is seeded (`lib/seeded-random.ts`, mulberry32, which the badge burst now shares).
+- **The timeline** (`lib/journey/stardust.ts`, `FINALE_TIMES`): the abacus holds to 0.1; the beads scatter from 0.1 to 0.36, each starting up to 0.08 later than the first; the abacus fades from 0.26 to 0.42; the dust lands from 0.7 to 0.84; the logo fades in from 0.8 to 0.92; the last dust fades from 0.84 to 0.955 (`dustLeft`).
+- **The frames** (`npm run capture:frames`, `tests/capture/stars-frames.capture.ts`). 72 frames, evenly spaced in time: frames 0–7 hold the abacus, 8–67 move, 68–71 hold the logo. That is 62 pictures (`lib/journey/frames.ts`):
+  - the capture checks the holds pixel by pixel: frames that share a picture must match, the others must differ;
+  - it encodes AVIF, 4:4:4, effort 9, with no alpha plane: 1080² at quality 48 for wide screens, 540² at quality 40 for phones (under 768px). The posters come from the last frame: AVIF at quality 72 and WebP at 85, at 540 and 1080;
+  - it weighs every file against its cap, and every set against its total, before it replaces anything in `public/images/journey/stars/`;
+  - every set ends on the 1080 poster, so the logo is never scaled up on a 2× or 3× phone.
+- **The poster** (`StarsFinale.tsx`, a server component under the Stars level's sum). A `<picture>`: an AVIF source and a WebP `<img>`, each at 540 and 1080, 1080 × 1080, lazy, with an alt.
+  - CSS shows it instead of the canvas from the first paint for reduced motion, no JavaScript, a low-end device and a static Journey.
+  - The live Journey shows it (`data-poster`) for Save-Data, a browser that cannot decode AVIF, and a frame that does not load.
+  - Lazy and hidden while the canvas shows, it is never fetched by a visitor who sees the finale play.
+- **The square** (globals.css, "The Stars finale"):
+  - Where it sits: in the copy column from 1024px, across the copy and work columns on tablets, and across the level on phones.
+  - Its side is the column's width, or the screen's height less 12rem when that is smaller, but never under 20rem (or the column).
+  - Its sky is the page's navy-950 right to its edges, which do not fade (see **Seams** below).
+  - From 1024px, wherever it can play (motion, JavaScript and not a low-end device: known at the first paint), the track is a screen taller than the square. The square holds still in the middle of the screen, and that screen of scrolling plays it.
+  - Once the Journey is static nothing pins: the square stays at the top of its track, and the rest of the room is a band of night sky, as the night beat's is.
+- **The Stars level rests before its finale** (`live/level-effects.ts`, `restOf`). Its sum is solved as the finale's top comes onto the screen, before the finale plays, so a landing at the level's top (the night toggle, the rail, `/#stars`) shows the answer. Every other level still rests with its bottom on the screen's. Taller than the screen, the level settles for the pinned scene with its top at the top (5c's rule), where those links land.
+- **The scrub** (`live/stars-finale.ts`, in the motion chunk). A ScrollTrigger is set up with the Stars level, before `#journey` goes live:
+  - from 1024px it runs over the track, from `top+=half center` to `bottom-=half center`;
+  - below 1024px it runs as the square's middle crosses from 80% of the screen to 30%.
+  An IntersectionObserver with a 200% margin imports the player once Stars is within 2 screens.
+- **The player** (`live/stars-player.ts`, a chunk of its own):
+  - Loading: it fetches picture 0 and decodes it once at full size. A browser that cannot decode AVIF fails there, sees the poster, and asks for nothing more. Then it fetches the rest 4 at a time, first, last, then halving the gaps (`lib/journey/sequence.ts`).
+  - Decoding: it keeps the pictures within 3 of the wanted one decoded as ImageBitmaps at the canvas's device-pixel size, at most 1080. `createImageBitmap` decodes and resizes them off the main thread.
+  - Drawing: it draws the nearest decoded picture at the next frame, a 1:1 `drawImage`.
+  - Off screen (50% margin) it decodes and draws nothing, and lets its bitmaps go.
+  - It reads no layout: a ResizeObserver gives the size and an IntersectionObserver the visibility.
+- **One WebGL context**: the finale draws in 2D. The check is in `hero-live.spec.ts`, which runs the live 3D hero.
+
+**Gate.** All of the gate passes on the final tree, run again after the seams fix (2026-12-21):
+- lint and typecheck clean;
+- Vitest: 1,362 tests in 86 files, `src/lib` coverage 100% (statements, branches, functions, lines; all 43 files);
+- build: every route static, `/dev/stars-frames` included (a 404 in production);
+- Playwright: 680 passed, 124 skipped, none failed or flaky, in 6.5 minutes (each skip is a test written for another width's project).
+
+Playwright ran with 4 workers, detached and at low priority. The first full run failed 22 tests. 21 came from the finale:
+- the night toggle's landing left the Stars answer "?" (fixed: the level rests before its finale);
+- the static layout pinned the finale's square (fixed: nothing pins there);
+- the pinned-scene tests counted the finale's square as an unexpected pin, and stood the Stars level at its middle, where the scene settles it at its top (the tests now expect the square and use the scene's settle point);
+- the hero's still-path test counted the finale's hidden canvas as the hero's (it now looks for any other canvas, and checks the finale's is hidden).
+
+The 22nd, the hero's "page that arrives in parts", failed again in the second full run, on another screen. It found no first paint recorded at all. Repeated 36 times, 4 at once, it failed 11 times, always the same way, though the page had painted:
+- Chrome records first-contentful-paint only once the frame is on the screen;
+- on a busy machine that came after the page was hydrated and its fonts were ready, which is when the test read it.
+
+The test now waits for the entry, then checks its time as before: 36 of 36 passed.
+
+Screenshots are in `screenshots/phase-5d/`. The Journey's set was taken again on the final build after the seams fix (see **Seams**):
+- the finale at the start, middle and end of its scroll at 375, 1024 and 1440 (`journey-finale-{start,middle,end}-*-live`);
+- the poster that reduced motion shows (`journey-finale-poster-*-reduce`);
+- the night toggle's landing (`journey-toggle-landing-*`): the moon, the Stars heading, its answer and the finale's first picture;
+- the rest of the Journey's set, for comparison with `phase-5c/`.
+
+**Measures.** Production build (`next start`, gzip). A KB is 1,024 bytes, as in `budgets.spec.ts`. Phone rows are 375×812 on a returning visit. The machine was shared: another project's tests ran throughout (load 1–7 on 24 cores), so every comparison with 5c was made in the same session against commit `9f07819`, built afresh beside this tree with the same packages.
+
+| Measure | Budget | 5d |
+|---|---|---|
+| JS before `load` | 5a + 0.8 KB (262.1 KB) | 261.71 KB gz in 12 scripts, the same in 3 runs. 5d adds 0.07 KB: the bead order (`BEAD_REFS`), moved into `lib/abacus/model.ts`, which the hero loads. The 5c commit, built afresh in the same session, measures 261.64 KB, where 5c's own note says 260.81: Turbopack orders the same modules differently from build to build, and the same bytes then compress to a slightly different size |
+| Journey motion chunk | ≤ 15 KB gz for 5b–5d, after `load` only | 9.27 KB gz (23.8 KB raw), one script after `load` (5c in the same session: 8.73 KB). It gains the finale's scrub and the Stars level's rest |
+| Stars player chunk | ≤ 4 KB gz, only near Stars | 1.87 KB gz (4.2 KB raw). Not fetched at the top of the page; fetched once Stars is within 2 screens, and at once on `/#stars` (e2e) |
+| Home document | ≤ 31.4 KB gz (17.4 before Phase 5, plus 14) | 29.46 KB gz (204.0 KB raw): +0.6 KB over 5c for the finale's canvas and poster |
+| Elements | — | 1,089 (Lighthouse; 5c: 1,081–1,083). The finale is 7 |
+| Frames, phones (540²) | ≤ 600 KB in all, ≤ 12 KB a frame | 516.5 KB, the last picture being the 1080 poster (490.8 KB for its own 61); 5.0–10.9 KB a picture, 8.0 KB on average |
+| Frames, wide (1080²) | ≤ 1.8 MB in all, ≤ 36 KB a frame | 1,387.3 KB (1,361.6 KB for its own 61); 13.3–29.0 KB a picture, 22.3 KB on average |
+| Posters | ≤ 40 KB each | 1080: 25.7 KB AVIF, 39.2 KB WebP. 540: 11.6 KB AVIF, 17.4 KB WebP |
+| In the repository | About 3–4 MB (the plan's risk) | 1.9 MB of frames and posters (1,946.3 KB) |
+| Frames before Stars is near | None | None (e2e); on `/#stars`, the screen's own set at once |
+| Decoding and drawing | — | About 13ms a 1080 picture and 5ms a 540 one, off the main thread; a draw takes 1ms or less at 4× CPU (step 1) |
+| Long tasks, 4× CPU | None over 50ms | None while scrubbing the finale (e2e, at 375, 1024 and 1440) or scrolling the whole Journey and back (17 passes at the three widths). As the chunk starts up at the top of the page there are tasks of 51–91ms, which 5c has too: interleaved in the same session, 5c's were 56–77ms and 5d's 57–69ms |
+| WebGL contexts | Exactly one | One, the hero's; the finale draws in 2D (e2e, with the live hero) |
+| LCP element | The H1 on top-of-page landings | The H1, on phones and desktop, first and returning visits (Lighthouse) |
+| CLS | < 0.01 | 0.0003 on first visits and 0 on returning ones (Lighthouse); under 0.01 on a `/#stars` landing (e2e) |
+
+**Lighthouse.** Simulated throttling, Lighthouse 13.9.1, Chrome without a GPU. Phone is Lighthouse's default (a Moto G Power on slow 4G, 4× CPU); desktop is its desktop preset (1350×940, no CPU slowdown). 3 rounds each, then 7 more phone rounds: 3 alone and 4 interleaved with the 5c build.
+
+| Form | Visit | Performance | Accessibility | Best practices | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| Phone | First | 100 | 96 \* | 100 | 0.90–0.95s | 0–14ms | 0.0003 |
+| Phone | Returning | 100 | 100 | 96 † | 0.90–0.95s | 3–60ms | 0 |
+| Desktop | First | 100 | 96 \* or ‡ | 100 | 0.25s | 0ms | 0.0003 |
+| Desktop | Returning | 100 | 96 ‡ | 96 † | 0.25–0.26s | 0ms | 0 |
+
+\* As since 4b: axe read the hero sub-line partway through its word reveal.
+† As since 5a: Chrome without a GPU logs WebGL "no context" errors while the hero keeps its SVG.
+‡ As in 5c: axe runs once, at the top of the page, where the pinned sky is still ivory, so the night levels' text far below fails against it. With each level settled on screen nothing fails (5c). One of two detail runs also met it on a desktop first visit, which 5c's runs never did: which of \* and ‡ axe meets depends on the moment it runs.
+
+The phone's spread is the machine's. Interleaved with the 5c build, 4 rounds each: TBT 0–10ms for 5d and 0–38ms for 5c; LCP 0.90–0.95s for 5d (0.95s in 3 of those 8 runs, and in none of the 12 before) and 0.90–0.91s for 5c.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| `StarsLevel.tsx` | `StarsFinale.tsx`, which `Level.tsx` renders under the Stars level's sum (`data-finale` on the level) | The finale is part of the Stars level, not a level of its own |
+| Frames in AVIF and WebP | Frames in AVIF only (4:4:4); the posters in AVIF and WebP | WebP frames came to 1.52× the AVIF on wide screens and 1.84× on phones, over the 1.4× cap. A browser without AVIF gets the WebP poster, as a low-end device does (approved) |
+| 60–90 frames | 72 frames, 62 pictures: frames 0–7 share the first picture and 68–71 the poster | A hold costs nothing to fetch or decode, and the ends of the scroll stay still |
+| — | Every set ends on the 1080 poster | The logo is never scaled up on a 2× or 3× phone (approved) |
+| A manifest | The manifest is code (`lib/journey/frames.ts`): counts, sizes, caps and which picture each frame shows. `tests/unit/stars-frames.test.ts` weighs every file against it, not every third (approved), and finds no stale file | One source for the capture, the player, the poster and the test, with nothing to fetch |
+| Image elements with a decode window | ImageBitmaps within 3 of the wanted picture, decoded off the main thread at the canvas's device size (at most 1080) | `createImageBitmap` decodes and resizes off the main thread, the draw is a 1:1 copy, and a bitmap is let go of the moment it leaves the window |
+| The poster for Save-Data | `data-poster` for Save-Data, a browser that cannot decode AVIF, and a frame that does not load | One way out: a browser without AVIF asks for one picture, then nothing more |
+| The one-WebGL-context test in the Journey's specs | In `hero-live.spec.ts` | It needs the live 3D hero, which the Journey's specs turn off |
+| — | The Stars level rests as its finale comes onto the screen (`level-effects.ts`, `restOf`) | The finale made the level more than a screen taller. Landing at its top (the night toggle, the rail, `/#stars`) left its bottom far below the screen, so its answer stayed "?". The gate's toggle test caught it |
+| — | Once the Journey is static, the square does not stick; its track keeps its room, a band of night sky | 5c's static layout pins nothing, and taking the room away would move everything below it |
+| — | The square is never under 20rem (or the column) | At 400% zoom a window is 200px tall, and the square shrank to 8px (accessibility review) |
+| — | The poster's `sizes`, from widths measured at 320–3840px | They had understated the square on tablets and from 1024px (React review) |
+| — | The e2e and screenshot helpers stand a level where the scene settles it | Taller than the screen, the Stars level settles with its top at the top (5c's rule), not centred |
+| — | The square's sky is corrected to the page's navy-950, with no edge fade; the deep night's pinned sky is flat navy-950; JourneyEnd starts a CSS pixel under the Journey | The square showed as a box and the sky ended in a line (see **Seams**) |
+
+**Reviews.** Four reviewers (code, TypeScript, React, accessibility) found nothing CRITICAL or HIGH. Each fix below has a test that failed first.
+
+Fixed:
+- a resize while pictures were decoding left the canvas blank until the next scroll. A picture decoded for a size the canvas no longer has is now decoded again at the new size (unit test);
+- the visibility observer took the oldest entry of a batch, so a fast scroll that brought the canvas onto the screen and off again in one batch woke it wrongly. It takes the latest now (unit test);
+- the square at 400% zoom (e2e);
+- the poster's `sizes`;
+- a test that the frames folder holds nothing stale (it failed with a stray poster);
+- e2e for the ways out: a frame that does not load, and a browser that cannot decode AVIF;
+- a flash check (WCAG 2.3.1). Every wide picture was cut into a 4×4 grid. Its mean luminance rises a little as the beads scatter (0.22 to 0.24), falls once as the abacus fades into dust (to 0.01) and rises once with the logo (to 0.14). The largest change in any tile between neighbouring pictures is 0.13, and every change of 0.1 or more is a darkening during the abacus's fade, so there is no flash pair.
+
+Kept:
+- **The renderer page builds into production as a 404** (`notFound()`), like `/dev/abacus-still`.
+- **One picture that fails ends the finale on the poster**, with no retry.
+- **Phones decode their 540 set at the device's size, up to 1080**, so every draw is a 1:1 copy: at most 7 bitmaps of 1080², about 31 MB.
+- **A device-pixel change at the same CSS size** (a window dragged to another screen) is not seen until the next resize: the ResizeObserver watches the content box.
+- **With Save-Data, or after a failure, from 1024px** the poster holds still for the extra screen, as the last frame would.
+- **The canvas's label describes the whole sequence**, before its first draw too.
+- **The capture replaces the folder's files** (remove, then write), not atomically. The manifest test catches a partial set.
+- **`nearestLoaded`, `around` and `finaleFrame` do not check their inputs**: their only callers are typed and in range.
+- **The scrub's middle of the screen is `innerHeight`**, where the CSS uses `svh`. On a phone with its toolbar showing they differ by the toolbar.
+
+The fix for the Stars level's rest and the static layout had a review of its own: nothing above LOW. Both LOWs were kept:
+- a screen shorter than the level's sum still needs a short scroll after a landing (see "Known gaps");
+- `restOf` finds the finale by its class, as the module finds the abacus and the badge. The e2e test that solves the Stars sum fails if the class is renamed.
+
+**Seams** (2026-12-21, before the commit). The first screenshots showed two seams:
+- the square showed as a box: a faint rectangle on desktop, a lighter square on phones;
+- a line where the Journey's sky meets JourneyEnd: a hard edge on desktop, and a hairline above JourneyEnd's star on phones.
+
+`journey-seams.spec.ts` (new) finds them in screenshots.
+- **Sampling.** Where two surfaces meet, it takes each line of device pixels across the meeting. A line's colour is its median along the meeting, so a star or a speck of dust does not count.
+- **Comparison.** Each line is compared with the sky beside the meeting in CIEDE2000 (`tests/e2e/colour-difference.ts`, checked against Sharma's published pairs in `tests/unit/colour-difference.test.ts`).
+- **It fails** if any line differs by more than ΔE 2, or if the square's own sky is not the page's to within a step (ΔE 0.2).
+- **What it checks**, at 375, 1024 and 1440:
+  - the square while it plays: coming onto the screen, and at the start, middle and end of its scroll;
+  - the square as the reduced-motion poster;
+  - the Journey's foot with and without motion, at two scrolls a CSS pixel apart.
+- **Its record.** Every measurement goes into the report as an annotation.
+
+On the 5d build, 10 of its 12 tests failed:
+
+| Meeting | 375 | 1024 | 1440 |
+|---|---|---|---|
+| The square's edges | its sky (8,11,62) beside the page's (7,11,61): ΔE 0.35 | sides against (8,12,71): ΔE 2.08; bottom against (9,13,82): 4.23 | sides 2.10; bottom against (9,13,84): 4.62 |
+| The Journey's foot | an ivory hairline, (37,40,83) to (41,45,87): ΔE 8.4–10.0 | navy-900 (9,13,85) on navy-950: ΔE 5.08, with motion | the same |
+
+Why:
+- **AVIF cannot hold navy-950.** 8-bit YCbCr turns (7,11,61) into (8,11,62), a step of red and blue lighter, in frames and posters alike. Chromium gives the same on every path: the player's `createImageBitmap`, an `<img>`, and an image drawn on a canvas.
+  - 10-bit AVIF decodes exactly through `createImageBitmap`, but not through `<img>`, which gives (7,11,60).
+  - 12-bit is further off.
+- **The desktop's deep night lightened toward its foot**, from navy-950 at half way into navy-900. The square behind it is one flat colour, and the sky ended on navy-900 above JourneyEnd's navy-950.
+- **On a phone the last level and JourneyEnd meet partway through a device pixel** (2.625 to the CSS pixel). Each covers only part of that row, and the page's ivory shows through.
+
+The fix (globals.css):
+- **The square's sky is corrected.** The square is rgb(8 11 62) until its first frame. A `mix-blend-mode: difference` layer of rgb(1 0 1) over it takes the step off whatever it shows, so its sky is the page's (7,11,61). The logo and the dust lose the same step.
+- **The deep night's pinned sky is flat navy-950**, so the square sits on its own colour and JourneyEnd follows without a line.
+- **The square's edges no longer fade.** With the same sky on both sides there is nothing to fade. Put back and measured, the 4% mask's own 8-bit rounding drew a ring a step darker, (6,11,60) at ΔE 0.37, at every width.
+- **JourneyEnd starts a CSS pixel early** under the Journey's foot (`.journey + .journey-end`), with its content a pixel lower, so no ivory shows between.
+
+After the fix all 12 pass, and 36 of 36 three times over:
+
+| Meeting | 375 | 1024 | 1440 |
+|---|---|---|---|
+| The square's edges (every stop, and the poster) | (7,11,61) on both sides; one device line at each edge, (7,10,61): ΔE 0.25 | (7,11,61) on both sides: ΔE 0 | ΔE 0 |
+| The Journey's foot | one device row, (6,10,61) or (6,11,60): ΔE 0.24–0.37 | ΔE 0 | ΔE 0 |
+
+The phone's single lines fall where an edge crosses a device pixel partway, and a step there is far below what anyone can see. The Journey's screenshots in `screenshots/phase-5d/` were taken again after the fix. Lighthouse was not run again: the fix changes CSS only, by a few bytes.
+
+The fix had a code review: nothing CRITICAL or HIGH, 2 MEDIUM, 4 LOW.
+- **The WebP poster comes out a step off** after the correction (MEDIUM). The comment now claims the exact match only for Chromium's AVIF, and the gap is below.
+- **The sky might be half faded in at the first stop** (MEDIUM). It cannot be: Achievers and Stars share navy-950, which is fully in from the Achievers level's centre.
+- **The test now measures before it takes the screenshot**, and drops a side edge too near the screen's side instead of throwing.
+- **The 1px overlap is scoped** to a JourneyEnd straight after the Journey.
+- **Kept:** the right edge's sky beside the scene column at 1024px and up. The median along the edge keeps the scene out, and it measures (7,11,61) there.
+- **A race the reruns found:** the test read the WhatsApp button's box in two steps while the button was leaving the page. It now reads the box in one step.
+
+**Known gaps**
+- **A screen shorter than the Stars level's sum** (a 1280×600 laptop): landing at the level's top leaves its answer veiled until a short scroll, as 5c's levels were there.
+- **Without AVIF the finale never plays**: the WebP poster shows.
+- **On 2× and 3× phones the moving pictures are soft.** The 540 set is drawn at up to twice its size (a 335px square is 879 pixels across on a 2.625× phone). Only the last picture, the 1080 poster, is sharp, so the logo it ends on is crisp (approved).
+- **The sky correction is measured in Chromium only.** Firefox and Safari decode AVIF with their own code. If one comes out a step another way, the square's edge shows that step, about ΔE 0.25.
+  - A browser without AVIF gets the WebP poster. After the correction its sky is (6,10,61), ΔE 0.24, and 0.60 in one corner of the 1080 poster.
+- **The phone screenshots draw the 540 set at 335 pixels, not 879.** Under Playwright's Pixel 7 emulation the canvas's device-pixel size comes back in CSS pixels, though `devicePixelRatio` is 2.625. A phone should report 879; that has not been checked on one.
 
 ### Gate for every part
 

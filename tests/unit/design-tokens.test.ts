@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_COLOURS } from "@/components/abacus/scene-parts";
+import { FINALE_COLOURS } from "@/lib/journey/stardust";
 import { CSS_EASE } from "@/lib/motion/css-ease";
 import { DURATION, EASE, SPRING } from "@/lib/motion/tokens";
 import { codeTableRows, cssVariables, designDoc, section } from "./helpers/read-tokens";
@@ -20,6 +21,16 @@ describe("globals.css matches DESIGN.md", () => {
 
   it.each(Object.entries(SCENE_COLOURS))("paints the 3D abacus with the %s token's colour, %s", (name, hex) => {
     expect(css.get(`color-${name}`)?.toLowerCase()).toBe(hex);
+  });
+
+  const finaleTokens = { night: "navy-950", gold: "gold", glow: "gold-soft", red: "red" } as const;
+
+  it("draws the Stars finale in brand colours only", () => {
+    expect(Object.keys(FINALE_COLOURS).sort()).toEqual(Object.keys(finaleTokens).sort());
+  });
+
+  it.each(Object.entries(finaleTokens))("draws the Stars finale's %s in the %s token's colour", (role, token) => {
+    expect(FINALE_COLOURS[role as keyof typeof finaleTokens]).toBe(css.get(`color-${token}`)?.toLowerCase());
   });
 
   it("defines every stop of the day-to-night journey gradient", () => {

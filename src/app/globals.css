@@ -1116,7 +1116,9 @@
   /*
    * The pinned sky (live/JourneySky.tsx): a layer per sky, each a gentle gradient of its own that
    * keeps the text's contrast (lighter towards the horizon by day, darker overhead by night), and
-   * the stars, kept to the scene's side. desktop-scene.ts sets every opacity.
+   * the stars, kept to the scene's side. desktop-scene.ts sets every opacity. The deep night is the
+   * one flat sky: the Stars finale's square holds still on it and JourneyEnd follows it, both its own
+   * navy-950, so a lighter horizon would show the square as a box and end the sky in a line.
    */
   .journey-sky,
   .journey-sky > * {
@@ -1145,7 +1147,7 @@
   }
 
   .journey-sky > [data-sky="navy-950"] {
-    background-image: linear-gradient(var(--color-navy-950) 50%, var(--color-navy-900));
+    background-color: var(--color-navy-950);
   }
 
   .journey-sky-stars {
@@ -1229,6 +1231,140 @@
 
   .journey-ride {
     transform-origin: 0 0;
+  }
+
+  /*
+   * The Stars finale (StarsFinale.tsx; docs/PLAN.md, Phase 5d): a square of the night sky under the
+   * Stars level's sum, where the abacus at 1,764 bursts into gold stardust that gathers into the logo.
+   * It has its own row of the level's grid, as wide as the page on phones, as the copy and work on
+   * tablets and as the copy from 1024px, and never taller than the screen less 12rem (the navbar and
+   * a margin). Its frames and poster are drawn on the sky's navy-950, which AVIF's 8-bit colour cannot
+   * hold: Chromium decodes it as rgb(8 11 62), a step of red and blue lighter, which on a square this
+   * size shows as a faint box. So the square is that colour itself until the first frame is drawn, and
+   * a difference blend of rgb(1 0 1) over all of it takes the step back off: its sky is the page's
+   * navy-950, right to its edges (journey-seams.spec.ts). The edges have no fade: the sky is the same on
+   * both sides, and a mask's own rounding would draw a ring a step darker. Where the sky comes out a
+   * step off (a browser that decodes AVIF another way, or the WebP poster for one without AVIF, at
+   * rgb(6 10 61)), the edge is that step, far too faint to see. No frame reaches the edges to be cut:
+   * the dust keeps 4% inside them (stardust.ts, FINALE.edge), the abacus and the logo more. The logo
+   * and dust lose a step of red and blue, which no one can see.
+   *   The poster shows unless the finale can play: motion, JavaScript, not a low-end device, the
+   * Journey not static (journey-static.ts) and no data-poster (live/stars-finale.ts: Save-Data, no
+   * AVIF, frames that fail to load). The poster is lazy, so while it is hidden it is never fetched.
+   *   From 1024px, wherever it can play (known at the first paint, so nothing moves when it starts or
+   * if it fails), the square holds still in the middle of the screen in a track a screen taller than
+   * itself: that screen of scrolling plays it. Below 1024px it plays as it crosses the screen. Once the
+   * Journey is static nothing pins: the square stays at the top of its track, the rest of the room a
+   * band of night sky, as the night beat's is.
+   */
+  .journey-level[data-finale] .journey-level-grid {
+    grid-template-areas:
+      ".      scene"
+      "badge  copy"
+      ".      work"
+      "finale finale";
+  }
+
+  .stars-finale {
+    grid-area: finale;
+    container-type: inline-size;
+  }
+
+  .stars-finale-track {
+    /*
+     * The column's width, or a screen less room for the navbar if that is smaller, but never under
+     * 20rem (or the column): zoomed to 400%, a window is 200px tall, and the square would vanish.
+     */
+    --finale-side: max(min(100cqi, 100svh - 12rem), min(100cqi, 20rem));
+  }
+
+  .stars-finale-frame {
+    position: relative;
+    width: var(--finale-side);
+    aspect-ratio: 1;
+    margin-inline: auto;
+    background-color: rgb(8 11 62);
+
+    /*
+     * The step back off, over the canvas or the poster. Kept in forced colours: the frames keep their
+     * own colours there too, and the system's colour here would turn them into a negative.
+     */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-color: rgb(1 0 1);
+      mix-blend-mode: difference;
+      forced-color-adjust: none;
+      pointer-events: none;
+    }
+  }
+
+  .stars-finale-canvas,
+  .stars-finale-poster img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stars-finale-canvas {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    html:not([data-low-end]) .journey:not([data-static]) .stars-finale:not([data-poster]) {
+      .stars-finale-canvas {
+        display: block;
+      }
+
+      .stars-finale-poster {
+        display: none;
+      }
+    }
+  }
+
+  @media (width >= 48rem) and (width < 64rem) {
+    .journey-level[data-finale] .journey-level-grid {
+      grid-template-areas:
+        ".     scene  scene"
+        "badge copy   work"
+        ".     finale finale";
+    }
+  }
+
+  @media (width >= 64rem) {
+    .journey-level[data-finale] .journey-level-grid {
+      grid-template-areas:
+        "badge copy   scene"
+        ".     work   scene"
+        ".     finale scene";
+    }
+  }
+
+  @media (width >= 64rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    html:not([data-low-end]) {
+      .stars-finale-track {
+        height: calc(var(--finale-side) + 100svh);
+      }
+
+      .journey:not([data-static]) .stars-finale-frame {
+        position: sticky;
+        top: calc(50svh - var(--finale-side) / 2);
+      }
+    }
+  }
+
+  /*
+   * JourneyEnd (JourneyEnd.tsx), right after the Journey (page.tsx), starts a CSS pixel early, under
+   * the foot of the Journey's sky, which paints over it there, and pushes its content back down by the
+   * same pixel. Where two boxes meet partway through a row of device pixels (most often on a phone,
+   * 2.625 of them to the CSS pixel), each covers only part of that row, and the page's ivory shows
+   * through between them as a hairline.
+   */
+  .journey + .journey-end {
+    margin-top: -1px;
+    padding-top: 1px;
   }
 }
 

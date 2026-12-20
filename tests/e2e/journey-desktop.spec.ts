@@ -70,11 +70,14 @@ async function waitForRest(page: Page): Promise<void> {
   await expect.poll(still, { timeout: 10_000, message: "the page comes to rest" }).toBe(true);
 }
 
-/** The scroll at which an element's middle is at the middle of the screen: where the scene puts a level's station. */
-const centredY = (page: Page, selector: string) =>
+/**
+ * The scroll at which a level settles, where the scene puts its station (desktop-scene.ts, measure):
+ * centred on the screen, or, taller than the screen (the Stars level, with its finale), its top at the top.
+ */
+const settledY = (page: Page, selector: string) =>
   page.evaluate((target) => {
     const box = document.querySelector(target)!.getBoundingClientRect();
-    return window.scrollY + box.top + box.height / 2 - window.innerHeight / 2;
+    return window.scrollY + box.top + Math.min(0, box.height / 2 - window.innerHeight / 2);
   }, selector);
 
 type ScreenPoint = [x: number, y: number];
@@ -274,7 +277,7 @@ test.describe("the pinned scene", () => {
     await waitForScene(page);
   });
 
-  test("holds the sky, the scene panel and the rail still while the levels scroll past; nothing else pins", async ({ page }) => {
+  test("holds the sky, the scene panel and the rail still while the levels scroll past; nothing else pins but the Stars finale's square", async ({ page }) => {
     const range = await page.evaluate(() => {
       const stage = document.querySelector(".journey-stage")!.getBoundingClientRect();
       return { from: window.scrollY + stage.top, to: window.scrollY + stage.bottom - window.innerHeight };
@@ -304,12 +307,13 @@ test.describe("the pinned scene", () => {
       expect(view.rail, "the rail holds still").toEqual(views[0].rail);
     }
     expect(new Set(views.map((view) => view.levels)).size, "the levels scroll").toBe(views.length);
-    expect((await layoutState(page)).pinned.sort()).toEqual(["journey-backdrop", "journey-rail"]);
+    // The finale's square holds still in the middle of the screen while it plays (Phase 5d).
+    expect((await layoutState(page)).pinned.sort()).toEqual(["journey-backdrop", "journey-rail", "stars-finale-frame"]);
   });
 
-  test("puts each level's vehicle at its station as the level is centred, the stations up to it lit", async ({ page }) => {
+  test("puts each level's vehicle at its station as the level settles, the stations up to it lit", async ({ page }) => {
     for (const [index, level] of LEVELS.entries()) {
-      await holdAt(page, await centredY(page, `#${level.slug}`));
+      await holdAt(page, await settledY(page, `#${level.slug}`));
       const state = await sceneState(page);
       expect(apart(state.vehicle, state.stations[index]), `${level.name}: the vehicle at its station`).toBeLessThanOrEqual(POINT_TOLERANCE_PX);
       expect(state.ride, `${level.name}: its own vehicle shows, alone`).toBe(index);
@@ -318,12 +322,12 @@ test.describe("the pinned scene", () => {
   });
 
   test("sets itself up afresh when motion comes back: one vehicle showing, turned as on the first setup", async ({ page }) => {
-    const movers = await centredY(page, `#${LEVELS[1].slug}`);
+    const movers = await settledY(page, `#${LEVELS[1].slug}`);
     await holdAt(page, movers);
     const vehicle = page.locator(".journey-vehicle");
     const first = await vehicle.getAttribute("transform");
     // At Flyers, the plane turned along the path, reduced motion takes the scene down...
-    await holdAt(page, await centredY(page, `#${LEVELS[4].slug}`));
+    await holdAt(page, await settledY(page, `#${LEVELS[4].slug}`));
     expect((await sceneState(page)).ride).toBe(4);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(page.locator(SCENE)).not.toBeAttached();
@@ -337,19 +341,19 @@ test.describe("the pinned scene", () => {
   });
 
   test("draws the path in step with the scroll, the vehicle riding its tip", async ({ page }) => {
-    const centres: number[] = [];
-    for (const level of LEVELS) centres.push(await centredY(page, `#${level.slug}`));
+    const settled: number[] = [];
+    for (const level of LEVELS) settled.push(await settledY(page, `#${level.slug}`));
     const atStations: number[] = [];
-    for (const centre of centres) {
-      await holdAt(page, centre);
+    for (const scroll of settled) {
+      await holdAt(page, scroll);
       atStations.push((await sceneState(page)).drawn);
     }
     expect(atStations[0], "nothing drawn at the first station").toBeLessThanOrEqual(DRAW_TOLERANCE);
     expect(atStations.at(-1), "all of it drawn at the last").toBeGreaterThanOrEqual(1 - DRAW_TOLERANCE);
 
-    for (let index = 0; index < centres.length - 1; index += 1) {
+    for (let index = 0; index < settled.length - 1; index += 1) {
       for (const share of [0.25, 0.5, 0.75]) {
-        await holdAt(page, centres[index] + share * (centres[index + 1] - centres[index]));
+        await holdAt(page, settled[index] + share * (settled[index + 1] - settled[index]));
         const state = await sceneState(page);
         const expected = atStations[index] + share * (atStations[index + 1] - atStations[index]);
         const where = `${share * 100}% of the way from ${LEVELS[index].name} to ${LEVELS[index + 1].name}`;
@@ -403,7 +407,7 @@ test.describe("the progress rail", () => {
   test("marks the level on the screen as the visitor scrolls, and the ones passed", async ({ page }) => {
     test.setTimeout(60_000);
     for (const [index, level] of LEVELS.entries()) {
-      await scrollGradually(page, Math.round(await centredY(page, `#${level.slug}`)), 36);
+      await scrollGradually(page, Math.round(await settledY(page, `#${level.slug}`)), 36);
       await expect.poll(() => railState(page), { message: level.name }).toEqual({
         current: [index],
         passed: LEVELS.flatMap((_, earlier) => (earlier < index ? [earlier] : [])),
@@ -446,7 +450,7 @@ test.describe("the progress rail", () => {
   });
 
   test("keeps a station's name showing while the pointer moves from its number onto the name (WCAG 1.4.13)", async ({ page }) => {
-    await holdAt(page, await centredY(page, `#${LEVELS[2].slug}`));
+    await holdAt(page, await settledY(page, `#${LEVELS[2].slug}`));
     const link = page.locator(".journey-rail a").nth(2);
     const name = link.locator(".journey-rail-name");
     const opacity = () => name.evaluate((label) => getComputedStyle(label).opacity);
@@ -569,7 +573,7 @@ test.describe("on a screen too short for the rail", () => {
     await page.goto("/");
     await waitForReady(page);
     await waitForScene(page);
-    expect((await layoutState(page)).pinned, "only the backdrop pins").toEqual(["journey-backdrop"]);
+    expect((await layoutState(page)).pinned.sort(), "only the backdrop and the Stars finale's square pin").toEqual(["journey-backdrop", "stars-finale-frame"]);
     const links = page.locator(".journey-rail a");
     const screen = page.viewportSize()!.height;
     for (const [index, level] of LEVELS.entries()) {

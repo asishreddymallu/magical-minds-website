@@ -8,15 +8,12 @@
  */
 import { introSchedule } from "@/lib/abacus/intro";
 import { beadCentreY } from "@/lib/abacus/layout";
-import { LOWER_BEAD_INDEXES, type AbacusState, type BeadRef } from "@/lib/abacus/model";
+import { BEAD_REFS, BEADS_PER_ROD, type AbacusState } from "@/lib/abacus/model";
 import { gsap } from "@/lib/motion/gsap";
 import { DURATION, GSAP_EASE } from "@/lib/motion/tokens";
 
-export const BEAD_REFS: readonly BeadRef[] = [
-  { kind: "upper" },
-  ...LOWER_BEAD_INDEXES.map((index) => ({ kind: "lower" as const, index })),
-];
-export const BEADS_PER_ROD = BEAD_REFS.length;
+// The bead order lives with the model now, shared with the Stars finale; the scene still asks here.
+export { BEAD_REFS, BEADS_PER_ROD };
 
 /** Closer than this (world units) counts as already there: no tween. */
 const SAME_PLACE = 1e-6;

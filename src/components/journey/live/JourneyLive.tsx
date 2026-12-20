@@ -6,7 +6,8 @@
  * context: reduced motion switching on, or the page going away, reverts it all to the server's final
  * state (and a change across 1024px sets it up again for the new layout). Below 1024px the gold line
  * draws itself; from 1024px the levels scroll past the pinned sky and scene panel (desktop-scene.ts),
- * which this chunk draws into the backdrop the server left empty.
+ * which this chunk draws into the backdrop the server left empty. At Stars, the finale plays as the
+ * visitor scrolls (stars-finale.ts, Phase 5d), its frames drawn by a player in a chunk of its own.
  * Setup takes one task for the scene and one per level, so starting never blocks the page for long.
  * Besides the backdrop it renders only the polite live region that says which level was reached. If
  * setting up throws, the Journey stays as the server drew it (QuietBoundary, journey-static.ts) and
@@ -15,7 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { QuietBoundary } from "@/components/ui/QuietBoundary";
-import { JOURNEY_END_ID, JOURNEY_ID, reachedAnnouncement } from "@/content/journey";
+import { JOURNEY_END_ID, JOURNEY_ID, reachedAnnouncement, STARS_ID } from "@/content/journey";
 import type { Vehicle } from "@/content/levels";
 import { ROUTE, routeTable, type RouteTable } from "@/lib/journey/path";
 import { gsap, useGSAP } from "@/lib/motion/gsap";
@@ -27,6 +28,7 @@ import { JourneyScene } from "./JourneyScene";
 import { JourneySky } from "./JourneySky";
 import { setupLevel, type LevelOptions } from "./level-effects";
 import { riseHeading } from "./reveal";
+import { setupFinale } from "./stars-finale";
 
 const CONDITIONS = {
   /** globals.css draws the line below 64rem. */
@@ -60,6 +62,8 @@ function startLive(context: gsap.Context, phone: boolean, onReach: LevelOptions[
   const timers = levels.map((level, index) =>
     window.setTimeout(() => {
       addOrKeepStatic(context, () => setupLevel(level, { number: index + 1, phone, onReach }));
+      // The Stars finale's scroll measures here, with its level, before the Journey goes live.
+      if (level.id === STARS_ID) addOrKeepStatic(context, () => setupFinale(level, phone));
       if (index === levels.length - 1) journey.setAttribute(LIVE_ATTRIBUTE, "");
     }, 0),
   );

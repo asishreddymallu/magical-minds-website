@@ -34,6 +34,16 @@ export const LOWER_BEAD_INDEXES: readonly LowerBeadIndex[] = [0, 1, 2, 3];
 /** One bead on a rod. */
 export type BeadRef = { kind: "upper" } | { kind: "lower"; index: LowerBeadIndex };
 
+/**
+ * A rod's beads in the order every drawing numbers them: the upper bead, then the lower ones from the
+ * beam out. Across the abacus, bead `rod * BEADS_PER_ROD + n` is bead n of that rod.
+ */
+export const BEAD_REFS: readonly BeadRef[] = [
+  { kind: "upper" },
+  ...LOWER_BEAD_INDEXES.map((index) => ({ kind: "lower" as const, index })),
+];
+export const BEADS_PER_ROD = BEAD_REFS.length;
+
 /** The beads of one rod for a single digit, 0 to 9. */
 export function digitToRod(digit: number): RodState {
   if (!Number.isInteger(digit) || digit < 0 || digit > MAX_DIGIT) {

@@ -141,10 +141,12 @@ test.describe("hero LCP and CLS, returning visit", () => {
       await waitForReady(page);
 
       expect(split.splitCount(), "the page came in two parts, split before the readout").toBe(1);
-      const firstPaint = await page.evaluate(
-        () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
-      );
-      expect(firstPaint, "the first paint waited for the rest of the hero").toBeGreaterThanOrEqual(PART_PAUSE_MS);
+      const firstPaint = () =>
+        page.evaluate(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0);
+      // Chrome records the first paint once its frame is on the screen: on a busy machine, after the
+      // page is hydrated and its fonts are ready.
+      await expect.poll(firstPaint, { message: "Chrome records the first paint" }).toBeGreaterThan(0);
+      expect(await firstPaint(), "the first paint waited for the rest of the hero").toBeGreaterThanOrEqual(PART_PAUSE_MS);
       const { total, shifts } = await layoutShifts(page);
       expect(total, shifts.join("\n")).toBeLessThan(CLS_LIMIT);
     } finally {

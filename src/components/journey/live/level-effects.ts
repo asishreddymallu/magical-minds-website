@@ -234,6 +234,15 @@ function answerReveal(answer: HTMLElement) {
   };
 }
 
+/**
+ * Where a level rests: its bottom on the screen's. The Stars finale (StarsFinale.tsx) plays after the
+ * level's sum, a screen of scrolling of its own, so that level rests as the finale comes onto the screen.
+ */
+function restOf(level: HTMLElement): Pick<ScrollTrigger.StaticVars, "endTrigger" | "end"> {
+  const finale = level.querySelector(".stars-finale");
+  return finale ? { endTrigger: finale, end: "top bottom" } : { endTrigger: level, end: "bottom bottom" };
+}
+
 function workEffects(level: HTMLElement, work: HTMLElement): Cleanup {
   const answerElement = work.querySelector<HTMLElement>("[data-answer]");
   if (!answerElement) return () => {};
@@ -253,12 +262,11 @@ function workEffects(level: HTMLElement, work: HTMLElement): Cleanup {
   };
 
   if (isBelowScreen(work)) arm();
-  // The steps run from the sum's arrival on screen to the level's rest (its bottom on the screen's).
+  // The steps run from the sum's arrival on screen to the level's rest.
   createTrigger({
     trigger: work,
     start: "top bottom",
-    endTrigger: level,
-    end: "bottom bottom",
+    ...restOf(level),
     onUpdate: (trigger) => {
       if (live && player) player.show(stepAt(trigger.progress, player.last));
     },

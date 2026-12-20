@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
-import { JOURNEY } from "@/content/journey";
+import { JOURNEY, STARS_ID } from "@/content/journey";
 import { skyTone, type Level as LevelContent, type Sky } from "@/content/levels";
 import { cx } from "@/lib/cx";
 import { SCENES, SCENE_VIEW_BOX } from "./art";
 import { LevelAbacus } from "./LevelAbacus";
 import { LevelBadge } from "./LevelBadge";
 import { LevelSum } from "./LevelSum";
+import { StarsFinale } from "./StarsFinale";
 import { TONE_CLASSES } from "./tones";
 
 interface LevelProps {
@@ -27,6 +28,7 @@ export function Level({ level, number, previousSky }: LevelProps) {
   const text = TONE_CLASSES[tone];
   const Scene = SCENES[level.vehicle];
   const sky = { "--sky": `var(--color-${level.sky})`, "--sky-from": `var(--color-${previousSky})` } as CSSProperties;
+  const finale = level.slug === STARS_ID;
 
   return (
     <li
@@ -36,6 +38,7 @@ export function Level({ level, number, previousSky }: LevelProps) {
       data-tone={tone}
       data-surface={tone === "dark" ? "dark" : undefined}
       data-vehicle={level.vehicle}
+      data-finale={finale ? "" : undefined}
       style={sky}
     >
       <div className="page-container journey-level-grid">
@@ -65,6 +68,7 @@ export function Level({ level, number, previousSky }: LevelProps) {
             <LevelAbacus sum={level.sum} faded={level.abacus === "faded"} />
           )}
         </div>
+        {finale ? <StarsFinale /> : null}
       </div>
     </li>
   );

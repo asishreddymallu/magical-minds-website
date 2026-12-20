@@ -27,6 +27,10 @@ export const JOURNEY = {
   sumLabel: "The sum",
   /** The progress rail beside the levels from 1024px (Phase 5c): a link to each level, "Level 3: Riders". */
   railLabel: "Journey levels",
+  /** The Stars finale (Phase 5d): what its canvas plays as the visitor scrolls. */
+  finaleLabel: "The abacus showing 1,764 bursts into gold stardust, which gathers into the Magical Minds logo",
+  /** The finale's poster, its last frame, for everyone who does not see it play. */
+  finaleAlt: "The Magical Minds logo, glowing gold on the night sky",
 } as const;
 
 /**

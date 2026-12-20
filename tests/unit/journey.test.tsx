@@ -10,6 +10,7 @@ import { atPlaces, parseDecimal } from "@/lib/abacus/decimal";
 import { rodCentreX } from "@/lib/abacus/layout";
 import { decodeSteps } from "@/lib/abacus/step-codec";
 import { speakSum, sumPlaces, writeAnswer, writeQuestion } from "@/lib/abacus/sum";
+import { FRAME_SETS, posterSource, posterSrcSet } from "@/lib/journey/frames";
 
 const PORTAL_URL = "https://portal.example.com/login";
 
@@ -178,6 +179,34 @@ describe("the Journey, server-rendered in its final state (Phase 5a)", () => {
       const svgs = [...item.querySelectorAll("svg")];
       expect(svgs.every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
     }
+  });
+});
+
+describe("the Stars finale (Phase 5d), as the server sends it", () => {
+  const stars = () => page.querySelector<HTMLLIElement>(`li#${STARS_ID}`)!;
+
+  it("comes once, after the Stars level's sum, and tells the layout so", () => {
+    expect(page.querySelectorAll(".stars-finale")).toHaveLength(1);
+    expect(stars().querySelector(".journey-work + .stars-finale")).not.toBeNull();
+    expect(LEVELS.filter((level) => levelItem(level).hasAttribute("data-finale")).map((level) => level.slug)).toEqual([STARS_ID]);
+  });
+
+  it("plays on a canvas named for what it shows", () => {
+    const canvas = stars().querySelector("canvas")!;
+    expect(canvas.getAttribute("role")).toBe("img");
+    expect(canvas.getAttribute("aria-label")).toBe(JOURNEY.finaleLabel);
+  });
+
+  it("has a poster of its last frame: AVIF, then WebP, at both sizes, lazy and named", () => {
+    const picture = stars().querySelector(".stars-finale picture")!;
+    const source = picture.querySelector("source")!;
+    const image = picture.querySelector("img")!;
+    expect([source.getAttribute("type"), source.getAttribute("srcset")]).toEqual(["image/avif", posterSrcSet("avif")]);
+    expect(image.getAttribute("srcset")).toBe(posterSrcSet("webp"));
+    expect(image.getAttribute("src")).toBe(posterSource(FRAME_SETS.wide.size, "webp"));
+    expect(source.getAttribute("sizes")).toBe(image.getAttribute("sizes"));
+    expect([image.getAttribute("width"), image.getAttribute("height")]).toEqual([String(FRAME_SETS.wide.size), String(FRAME_SETS.wide.size)]);
+    expect([image.getAttribute("loading"), image.getAttribute("decoding"), image.getAttribute("alt")]).toEqual(["lazy", "async", JOURNEY.finaleAlt]);
   });
 });
 

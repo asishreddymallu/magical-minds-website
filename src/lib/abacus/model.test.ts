@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BEAD_REFS,
+  BEADS_PER_ROD,
   digitToRod,
   isBeadCounting,
   LOWER_BEAD_INDEXES,
@@ -19,6 +21,13 @@ const UPPER: BeadRef = { kind: "upper" };
 const lowerBead = (index: 0 | 1 | 2 | 3): BeadRef => ({ kind: "lower", index });
 const ALL_BEADS: BeadRef[] = [UPPER, ...LOWER_BEAD_INDEXES.map(lowerBead)];
 const DIGITS = Array.from({ length: 10 }, (_, digit) => digit);
+
+describe("BEAD_REFS", () => {
+  it("numbers a rod's beads as every drawing of the abacus does: the upper bead, then the lower ones from the beam out", () => {
+    expect(BEAD_REFS).toEqual(ALL_BEADS);
+    expect(BEADS_PER_ROD).toBe(5);
+  });
+});
 
 describe("digitToRod", () => {
   it("leaves every bead at rest for 0", () => {

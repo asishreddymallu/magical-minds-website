@@ -65,6 +65,30 @@ test.describe("loading", () => {
     expect(seen.contexts).toBe(1);
   });
 
+  test("still has one WebGL context, the hero's, once the Stars finale plays: the finale draws in 2D", async ({ page }) => {
+    await page.addInitScript(() => {
+      const record = { webgl: new Set<unknown>(), finale: [] as string[] };
+      (window as unknown as { canvasContexts: typeof record }).canvasContexts = record;
+      const getContext = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, options?: unknown) => unknown;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: unknown) {
+        const context = getContext.call(this, type, options);
+        if (context && type.startsWith("webgl")) record.webgl.add(context);
+        if (this.classList.contains("stars-finale-canvas")) record.finale.push(type);
+        return context;
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await page.goto("/");
+    await waitForAbacusSettled(page);
+    await page.evaluate(() => document.getElementById("stars")?.scrollIntoView());
+    await expect(page.locator("#stars .stars-finale canvas")).toHaveAttribute("data-picture", "0", { timeout: 15_000 });
+
+    const contexts = await page.evaluate(() => {
+      const { webgl, finale } = (window as unknown as { canvasContexts: { webgl: Set<unknown>; finale: string[] } }).canvasContexts;
+      return { webgl: webgl.size, finale };
+    });
+    expect(contexts).toEqual({ webgl: 1, finale: ["2d"] });
+  });
+
   test("arrives without a view transition, which would undo a Tab pressed as it lands", async ({ page }) => {
     // A Suspense reveal runs in a view transition, and its commit hands focus back to where it was
     // when it began. The canvas once arrived in two: its chunk, then the renderer it waited for.

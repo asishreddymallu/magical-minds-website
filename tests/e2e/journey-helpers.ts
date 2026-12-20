@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { STARS_ID } from "../../src/content/journey";
 import { LEVELS, type Level } from "../../src/content/levels";
 import { atPlaces, parseDecimal } from "../../src/lib/abacus/decimal";
 import { sumPlaces } from "../../src/lib/abacus/sum";
@@ -47,7 +48,11 @@ export async function scrollToY(page: Page, y: number): Promise<void> {
     .toBe(true);
 }
 
-/** The scroll position where a level rests: its bottom on the bottom of the screen, where its sum is solved. */
+/**
+ * The scroll position where a level's bottom is on the bottom of the screen: where it rests and its sum
+ * is solved. The Stars level rests sooner, as its finale comes onto the screen (level-effects.ts), so
+ * here its finale has played.
+ */
 export function restScrollY(page: Page, id: string): Promise<number> {
   return page.evaluate((target) => {
     const element = document.getElementById(target);
@@ -107,6 +112,23 @@ export async function boxOf(page: Page, selector: string): Promise<{ top: number
     const { top, bottom, left, right } = element.getBoundingClientRect();
     return { top, bottom, left, right };
   });
+}
+
+/** Where the Stars finale starts and ends playing, as scroll positions (live/stars-finale.ts scrubRange). */
+export function finaleScrub(page: Page): Promise<{ start: number; end: number }> {
+  return page.evaluate((finale) => {
+    const track = document.querySelector(`${finale} .stars-finale-track`)!.getBoundingClientRect();
+    const square = document.querySelector(`${finale} .stars-finale-frame`)!.getBoundingClientRect();
+    const { scrollY, innerHeight } = window;
+    // From 1024px, over the scroll the square holds still for, its middle at the middle of the screen.
+    if (window.matchMedia("(width >= 64rem)").matches) {
+      const half = square.height / 2;
+      return { start: scrollY + track.top + half - innerHeight / 2, end: scrollY + track.bottom - half - innerHeight / 2 };
+    }
+    // Below that, as its middle crosses from 80% of the screen to 30%.
+    const middle = scrollY + square.top + square.height / 2;
+    return { start: middle - 0.8 * innerHeight, end: middle - 0.3 * innerHeight };
+  }, `#${STARS_ID} .stars-finale`);
 }
 
 /** "rgb(10, 15, 106)" as "#0a0f6a". */

@@ -64,7 +64,9 @@ for (const [visitor, arrange] of Object.entries(STILL_PATHS)) {
     await expect(page.getByRole("spinbutton")).toHaveCount(0);
 
     await page.waitForTimeout(LIVE_PATH_GRACE_MS);
-    await expect(page.locator("canvas")).toHaveCount(0);
+    // The Stars finale's 2D canvas is in every page, hidden where the finale cannot play (Phase 5d).
+    await expect(page.locator("canvas:not(.stars-finale-canvas)")).toHaveCount(0);
+    await expect(page.locator(".stars-finale-canvas")).toBeHidden();
     expect([...(await threeDScripts())]).toEqual([]);
     const { total, shifts } = await layoutShifts(page);
     expect(total, shifts.join("\n")).toBeLessThan(CLS_LIMIT);

@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "capture:still": "playwright test -c playwright.capture.config.ts",
+    "capture:still": "playwright test -c playwright.capture.config.ts abacus-still",
+    "capture:frames": "playwright test -c playwright.capture.config.ts stars-frames",
     "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run test:e2e"
   },
   "dependencies": {

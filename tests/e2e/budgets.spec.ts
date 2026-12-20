@@ -31,6 +31,9 @@ const HOME_DOCUMENT_BUDGET = 31.4 * KB;
  */
 const JOURNEY_MOTION_BUDGET = 15 * KB;
 
+/** The Stars finale's player (5d): a chunk of its own, asked for once Stars is within 2 screens. */
+const STARS_PLAYER_BUDGET = 4 * KB;
+
 /** `next start` leaves smaller responses uncompressed (the `compression` middleware's threshold). */
 const COMPRESSION_THRESHOLD = 1 * KB;
 
@@ -139,5 +142,29 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
     expect(journey.length, "the Journey fetched no motion").toBeGreaterThan(0);
     for (const script of journey) expect(script.afterLoad, `${script.path} came before load`).toBe(true);
     expect(bytes, `the Journey's motion is ${kb(bytes)} gz`).toBeLessThanOrEqual(JOURNEY_MOTION_BUDGET);
+  });
+
+  test("the Stars finale's player arrives only once Stars is near, within its own budget", async ({ page }, testInfo) => {
+    // Everything the top of the page fetches, the Journey's motion included; then what Stars adds.
+    const atTop = new Set((await scriptsFetched(page)).map(({ path }) => path));
+    await expect(page.locator("#journey[data-live]"), "the Journey came alive").toBeAttached();
+    await page.evaluate(() => document.getElementById("stars")?.scrollIntoView());
+    await expect(page.locator("#stars canvas[data-picture]"), "the finale drew a picture").toBeAttached({ timeout: 15_000 });
+    const scripts = await page.evaluate(() =>
+      (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+        .filter((entry) => new URL(entry.name).pathname.endsWith(".js"))
+        .map((entry) => ({ path: new URL(entry.name).pathname, encoded: entry.encodedBodySize, decoded: entry.decodedBodySize })),
+    );
+
+    const player = scripts.filter(({ path }) => !atTop.has(path));
+    const bytes = total(player);
+    testInfo.annotations.push({
+      type: "Stars player",
+      description: `${kb(bytes)} gz in ${player.length} scripts: ${player
+        .map(({ path, encoded, decoded }) => `${path.split("/").pop()} ${kb(encoded)} (${kb(decoded)} raw)`)
+        .join(", ")}`,
+    });
+    expect(player.length, "Stars fetched no player of its own").toBeGreaterThan(0);
+    expect(bytes, `the Stars player is ${kb(bytes)} gz`).toBeLessThanOrEqual(STARS_PLAYER_BUDGET);
   });
 });
