@@ -5,7 +5,7 @@ import { contrastRatio } from "../unit/helpers/contrast";
 import { abacusDrawingValue } from "./abacus-helpers";
 import { expect, test } from "./fixtures";
 import { pixelAt, waitForFonts, waitForReady } from "./helpers";
-import { answerOnRods, boxOf, LEVELS, navbarBottom, rgbToHex, scrollToRest, scrollToTopOf } from "./journey-helpers";
+import { answerOnRods, boxOf, LEVELS, navbarBottom, rgbToHex, scrollToRest, scrollToTopOf, scrollToY } from "./journey-helpers";
 
 /**
  * The static Journey (docs/PLAN.md, Phase 5a): every level complete in its final state, each on its
@@ -28,6 +28,16 @@ const LARGE_TEXT = "200%";
 const SMALL_PHONE = { width: 320, height: 568 };
 /** A star of the burst a badge gives when its level is reached (live/star-burst.ts): gold, and gone within a second. */
 const BURST_STAR = ".journey-burst";
+/** From this width, motion pins the sky and a scene panel beside the levels (Phase 5c, journey-desktop.spec.ts). */
+const DESKTOP_WIDTH = 1024;
+
+/**
+ * The static layout, at every width: below 1024px it is what everyone gets; from there it is what
+ * reduced motion (and no JavaScript, or a chunk that fails) gets, while motion pins one sky for all.
+ */
+async function useStaticLayout(page: Page): Promise<void> {
+  if (page.viewportSize()!.width >= DESKTOP_WIDTH) await page.emulateMedia({ reducedMotion: "reduce" });
+}
 
 /** How many lines each level's name takes, in order: the heights its letters sit at. */
 const nameLines = (page: Page) =>
@@ -102,12 +112,13 @@ test.describe("the static Journey", () => {
   });
 
   test("is one screen per level, and nothing in it is pinned", async ({ page }) => {
+    await useStaticLayout(page);
     await page.goto("/");
     await waitForReady(page);
     const { heights, screen, pinned } = await page.evaluate((id) => {
       const journey = document.getElementById(id)!;
       return {
-        heights: [...journey.querySelectorAll("li")].map((item) => item.getBoundingClientRect().height),
+        heights: [...journey.querySelectorAll(".journey-level")].map((item) => item.getBoundingClientRect().height),
         screen: window.innerHeight,
         pinned: [...journey.querySelectorAll("*")].filter((element) => ["sticky", "fixed"].includes(getComputedStyle(element).position)).length,
       };
@@ -118,6 +129,7 @@ test.describe("the static Journey", () => {
   });
 
   test("paints each level's own sky, and every line of its text passes AA on it", async ({ page }) => {
+    await useStaticLayout(page);
     await page.goto("/");
     await waitForReady(page);
     for (const level of LEVELS) {
@@ -140,6 +152,7 @@ test.describe("the static Journey", () => {
   });
 
   test("keeps every word out of the band where two skies meet", async ({ page }) => {
+    await useStaticLayout(page);
     await page.goto("/");
     await waitForReady(page);
     const gaps = await page.evaluate(() =>
@@ -154,26 +167,31 @@ test.describe("the static Journey", () => {
     for (const [id, gap] of gaps) expect(gap, id).toBeGreaterThanOrEqual(SKY_BAND_PX);
   });
 
-  test("draws the gold line unbroken from the first badge to the last", async ({ page }) => {
+  test("draws the gold line unbroken from the first badge to the last, through the night beat", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
     const badge = await boxOf(page, ".journey-badge");
     const x = Math.round((badge.left + badge.right) / 2);
+    // Each level in order, with the night beat where it shows (from 1024px with motion): name, and top in the page.
+    const items = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".journey-levels > li")]
+        .filter((item) => getComputedStyle(item).display !== "none")
+        .map((item) => ({ name: item.id || "the night beat", top: window.scrollY + item.getBoundingClientRect().top })),
+    );
+    expect(items.length, "every level, and the night beat at most once").toBeGreaterThanOrEqual(LEVELS.length);
 
-    for (const [index, level] of LEVELS.entries()) {
-      // Mid-screen, the boundary between this level and the one before it, then this level's badge.
-      await scrollToTopOf(page, level.slug);
-      await page.evaluate(() => window.scrollBy(0, -window.innerHeight / 2));
-      await expect.poll(() => page.evaluate((slug) => Math.round(document.getElementById(slug)!.getBoundingClientRect().top), level.slug)).toBeGreaterThan(0);
+    for (const [index, item] of items.entries()) {
+      // The boundary between this item and the one before it, mid-screen.
+      await scrollToY(page, Math.round(item.top - page.viewportSize()!.height / 2));
       await expect(page.locator(BURST_STAR), "a reached badge's stars, still flying").toHaveCount(0);
-      const boundary = await page.evaluate((slug) => document.getElementById(slug)!.getBoundingClientRect().top, level.slug);
-      const [above, below] = [await pixelAt(page, x, Math.round(boundary) - 3), await pixelAt(page, x, Math.round(boundary) + 3)];
+      const boundary = Math.round(item.top - (await page.evaluate(() => window.scrollY)));
+      const [above, below] = [await pixelAt(page, x, boundary - 3), await pixelAt(page, x, boundary + 3)];
       if (index === 0) {
         // The line starts at the first badge, not above it.
         expect(isGold(below), "above the first badge").toBe(false);
       } else {
-        expect(isGold(above), `${LEVELS[index - 1].name} → ${level.name}, above`).toBe(true);
-        expect(isGold(below), `${LEVELS[index - 1].name} → ${level.name}, below`).toBe(true);
+        expect(isGold(above), `${items[index - 1].name} → ${item.name}, above`).toBe(true);
+        expect(isGold(below), `${items[index - 1].name} → ${item.name}, below`).toBe(true);
       }
     }
 

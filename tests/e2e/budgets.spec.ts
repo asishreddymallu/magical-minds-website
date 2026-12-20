@@ -25,10 +25,11 @@ const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
 const HOME_DOCUMENT_BUDGET = 31.4 * KB;
 
 /**
- * The Journey's motion layer (5b): the scripts its JourneyLoader island asks for once the page has
- * loaded (docs/PLAN.md, D7). GSAP and Lenis load site-wide before `load`, so this is Journey code alone.
+ * The Journey's motion layer (5b, and 5c's desktop scene): the scripts its JourneyLoader island asks
+ * for once the page has loaded (docs/PLAN.md, D7). GSAP and Lenis load site-wide before `load`, so
+ * this is Journey code alone. 5b used 3.6 KB of it.
  */
-const JOURNEY_MOTION_BUDGET = 12 * KB;
+const JOURNEY_MOTION_BUDGET = 15 * KB;
 
 /** `next start` leaves smaller responses uncompressed (the `compression` middleware's threshold). */
 const COMPRESSION_THRESHOLD = 1 * KB;

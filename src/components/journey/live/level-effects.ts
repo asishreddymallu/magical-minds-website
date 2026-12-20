@@ -8,16 +8,21 @@
  * Only what was below the screen when the chunk started is armed; the rest stays final until the
  * visitor scrolls back above it. ScrollTrigger runs every callback but onUpdate inside the live
  * context, so revert undoes every tween; the few direct writes (bead and answer properties, the red
- * bead) are undone by the returned cleanup.
+ * bead) and the Web Animations (the burst, the letters' bounce) are undone by the returned cleanup.
+ * Reaching a level only writes, so it never makes the browser lay the page out mid-scroll: the burst
+ * is worked out at setup, the letters bounce as Web Animations, and every icon gets its GSAP state at
+ * setup (GSAP reads an element's style the first time it tweens it).
  */
 import { beadVariables } from "@/lib/abacus/bead-variables";
 import { LOWER_BEADS_PER_ROD } from "@/lib/abacus/model";
 import { decodeSteps, rodsFromDigits } from "@/lib/abacus/step-codec";
 import { startsArmed } from "@/lib/journey/arming";
+import { burstFlights } from "@/lib/journey/burst";
 import { answerSettleTimes, FAST_SCROLL, REACH_LINE, stepAt } from "@/lib/journey/progress";
 import { gsap, ScrollTrigger } from "@/lib/motion/gsap";
 import { scrambleFrame } from "@/lib/motion/scramble";
 import { springEase, springSettleTime } from "@/lib/motion/spring";
+import { CSS_EASE } from "@/lib/motion/css-ease";
 import { DURATION, GSAP_EASE, SPRING } from "@/lib/motion/tokens";
 import { JOURNEY_BEADS_CLASS } from "../sprite-ids";
 import { drawLine } from "./phone-line";
@@ -39,9 +44,16 @@ const BADGE_REACHED = { scale: 1, opacity: 1 } as const;
 const PULSE_SCALE = 1.12;
 const POP_SECONDS = springSettleTime(SPRING);
 const POP_EASE = springEase(SPRING, POP_SECONDS);
-/** How high a letter of the name bounces (a share of its height), and how far apart the letters go (s). */
-const LETTER_LIFT = -40;
+/** A letter of the name bounces up by 40% of its height and back, each a little after the one before. */
+const LETTER_BOUNCE: Keyframe[] = [{ transform: "translateY(0%)" }, { transform: "translateY(-40%)" }];
 const LETTER_STAGGER = 0.035;
+const letterBounce = (index: number): KeyframeEffectOptions => ({
+  duration: DURATION.fast * 1000,
+  delay: index * LETTER_STAGGER * 1000,
+  easing: CSS_EASE.outExpo,
+  iterations: 2,
+  direction: "alternate",
+});
 const REACH_AT = `center ${REACH_LINE * 100}%`;
 /** The scramble shows a new frame this often (s), not every display frame, so its digits read as digits. */
 const SCRAMBLE_FRAME = 0.05;
@@ -72,13 +84,24 @@ function createTrigger(vars: ScrollTrigger.StaticVars): void {
   creating = false;
 }
 
-function badgeEffects(level: HTMLElement, badge: HTMLElement, options: LevelOptions): void {
+function badgeEffects(level: HTMLElement, badge: HTMLElement, options: LevelOptions): Cleanup {
   const icon = badge.querySelector("svg");
-  if (!icon) return;
-  const letters = level.querySelectorAll("[data-letter]");
+  if (!icon) return () => {};
+  const letters = [...level.querySelectorAll("[data-letter]")];
   const name = level.querySelector(".journey-name .sr-only")?.textContent ?? "";
+  const flights = burstFlights(options.number);
+  let bounces: Animation[] = [];
   let waiting = isBelowScreen(badge);
-  if (waiting) gsap.set(icon, BADGE_WAITING);
+  gsap.set(icon, waiting ? BADGE_WAITING : BADGE_REACHED);
+
+  const stopBouncing = () => {
+    for (const bounce of bounces) bounce.cancel();
+    bounces = [];
+  };
+  const bounceLetters = () => {
+    stopBouncing();
+    bounces = letters.map((letter, index) => letter.animate(LETTER_BOUNCE, letterBounce(index)));
+  };
 
   createTrigger({
     trigger: badge,
@@ -94,19 +117,19 @@ function badgeEffects(level: HTMLElement, badge: HTMLElement, options: LevelOpti
       }
       if (popped) gsap.to(icon, { ...BADGE_REACHED, duration: POP_SECONDS, ease: POP_EASE, overwrite: true });
       else gsap.fromTo(icon, { scale: 1 }, { scale: PULSE_SCALE, duration: DURATION.fast, ease: GSAP_EASE.inOut, yoyo: true, repeat: 1, overwrite: true });
-      burst(badge, options.number);
-      if (letters.length === 0) return;
-      gsap.fromTo(
-        letters,
-        { yPercent: 0 },
-        { yPercent: LETTER_LIFT, duration: DURATION.fast, ease: GSAP_EASE.outExpo, stagger: { each: LETTER_STAGGER, yoyo: true, repeat: 1 }, overwrite: true },
-      );
+      burst(badge, flights);
+      bounceLetters();
     },
     onLeaveBack: () => {
       waiting = true;
       gsap.set(icon, { ...BADGE_WAITING, overwrite: true });
     },
   });
+
+  return () => {
+    clearBursts(badge);
+    stopBouncing();
+  };
 }
 
 /** An abacus's states (the start, then after each step) and the bead marked red in each. */
@@ -268,8 +291,7 @@ export function setupLevel(level: HTMLElement, options: LevelOptions): Cleanup {
   };
   try {
     if (badge) {
-      cleanups.push(() => clearBursts(badge));
-      badgeEffects(level, badge, options);
+      cleanups.push(badgeEffects(level, badge, options));
       if (options.phone) cleanups.push(drawLine(level, badge));
     }
     if (work) cleanups.push(workEffects(level, work));

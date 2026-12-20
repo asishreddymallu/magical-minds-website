@@ -11,7 +11,7 @@
 | 2 | Layout | done |
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
-| 5 | The Journey | in progress: 5a done, 5b built (not committed), 5c next |
+| 5 | The Journey | in progress: 5a and 5b done, 5c built (not committed), 5d next |
 | 6 | Other home sections | pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
@@ -892,6 +892,126 @@ Adds a sticky sky (five gradient layers crossfading by opacity, stars fading in)
 - Screenshots (`phase-5c/`): each level and the night beat at 1024 and 1440.
 
 **Commit:** `feat: phase 5c desktop journey scene - pinned sky and scene panel, golden path, vehicles, progress rail`
+
+### 5c as built (2026-12-20)
+
+From 1024px the levels now scroll past a pinned sky and scene panel, with the progress rail beside them. Not committed. What's built:
+- **The stage.** `.journey-stage` is a one-cell grid holding the backdrop, the rail and the levels `ol`. Sticky items take no height, so arming moves nothing.
+- **The backdrop.** The server sends an empty `<div class="journey-backdrop" aria-hidden="true">`. The chunk portals the sky and the scene panel into it (`live/JourneySky.tsx`, `live/JourneyScene.tsx`), so they cost the page no HTML and no hydration. It shows once the scene has armed (`#journey[data-scene]`), with its first frame already drawn.
+- **The sky.** Five layers (ivory, sky, dusk, navy-800, navy-950), each a gentle gradient of its own, crossfade by opacity laid "over" one another, so at most two paint at once. The stars fade in on the scene's side only (a mask from 52% to 64% of the width).
+  - The day skies blend between the levels' settle points.
+  - The turn to night happens only in the measured stretch with no text on the screen, from the last day level's content leaving the top to the first night level's entering at the bottom (`lib/journey/sky.ts`).
+- **The night beat** (`NightBeat.tsx`). An `aria-hidden`, text-free `li` between Flyers and Endeavours, `100svh` from CSS wherever the live scene can run. Until the scene arms it paints dusk into navy-800 itself.
+- **The scene panel.** One map (clouds, stars, the moon, the start line) pans under the vehicle, which stays at the panel's anchor.
+  - The route is Hermite-tangent cubics through 8 stations, sampled once into a 1,024-point arc-length table (`lib/journey/path.ts`).
+  - The drawn route is a `pathLength="1"` stroke; its dash offset is the share still to come.
+  - Stations glow once reached.
+  - The vehicle changes on arrival, with a WAAPI spring pop (`springLinear`) that is skipped when scrolling fast. It turns along the path, except the starter and the star.
+- **Scroll to path.** Piecewise linear between each level's settle point and its station. A level settles centred, or, when it is taller than the screen (a short laptop's), with its top at the top, where a link to it lands. The night beat doubles the Flyers → Endeavours stretch, so the path draws at one speed.
+- **The progress rail** (`ProgressRail.tsx`). A `<nav aria-label="Journey levels">` of 8 links (`#starters` … `#stars`).
+  - Each link has one `sr-only` name ("Level 3: Riders"), and its number and name are `aria-hidden`.
+  - The chunk marks the nearest level `aria-current="step"` and the ones before it passed.
+  - It is sticky from the first paint wherever the live scene can run and the screen is at least 34rem tall, and plain links without JS.
+  - The name shows on hover and focus, and stays while the pointer moves onto it (WCAG 1.4.13).
+- **Reaching a level only writes** (5b's reach effects, reworked; see "Changes from the plan"). Each burst's flights are worked out from the level's seed when the level is set up (`burstFlights` in `lib/journey/burst.ts`) and play as Web Animations. The letters bounce as Web Animations too. Every badge icon gets its GSAP start state at setup, and the scene keeps hold of its vehicle pop instead of asking the page for its animations. Scrolling through the Journey reads no style or layout (e2e).
+- **The static layout stays** for reduced motion, JS off, a failed chunk and a setup that throws, even after the scene armed (`data-static` wins over `data-scene`). Under forced colours the levels keep their own scenes and the backdrop is dropped.
+- **Shared art.** The vehicles moved to `art/vehicles.tsx`, shared by the levels' static scenes and the panel. The star's glow and burst belong to the star vehicle, so they pop in on arrival.
+
+**Gate.** All of the gate passes:
+- lint and typecheck clean;
+- Vitest: 1,233 tests in 79 files, `src/lib` coverage 100% (statements, branches, functions, lines; all 39 files);
+- build: every route static;
+- Playwright: 613 passed, 122 skipped, none failed or flaky (each skip is a test written for another width's project).
+
+Playwright ran with 4 workers (`npm run test:e2e -- --workers=4`). Earlier in 5c, with this machine's swap full (14 GB of RAM), the default 12 workers stalled timing tests with tasks of up to 17s. The gate's first final run failed one test, the short-laptop rail test, which had caught the Lenis race fixed above (see "Changes from the plan"). These results are from the run after the fix.
+
+Screenshots are in `screenshots/phase-5c/`, taken on the final build at 1024 and 1440:
+- each level centred (`journey-centred-*-live`), its vehicle at its station;
+- the night beat (`journey-night-beat-*-live`);
+- the rail focused (`journey-rail-focused-*-live`);
+- each level reached, and the static set (reduced motion, JS off), for comparison;
+- from the same run, the 375px phone and 768px tablet shots.
+
+**Measures.** Production build (`next start`, gzip). A KB is 1,024 bytes, as in `budgets.spec.ts`. Phone rows are 375×812 on a returning visit.
+
+| Measure | Budget | 5c |
+|---|---|---|
+| JS before `load` | 5a + 0.8 KB (262.1 KB) | 260.81 KB gz, the same in 3 runs (5b: 260.47). The only 5c code before `load` is the anchor sync (`providers/lenis-anchor-sync.ts`): 0.33 KB raw, 0.10 KB gz. Without it the raw bytes were 5b's to the byte (785.86 KB) and the gzip came to 260.71 KB, because Turbopack grouped the same modules into other chunks. Everything else in 5c comes after `load` |
+| Journey motion chunk | ≤ 15 KB gz for 5b and 5c together, after `load` only | 8.69 KB gz (22.5 KB raw), one script after `load` (5b: 3.57 KB). The two other scripts after `load` (1.4 + 11.8 KB) are Motion's layout features, as before Phase 5 |
+| Home document | ≤ 31.4 KB gz (17.4 before Phase 5, plus 14) | 28.9 KB gz: +11.5 KB over `310334b`, and +0.6 KB over 5b (`e109fcd`, 28.3 KB) for the rail and the night beat |
+| Elements | — | 1,093 on the page 1.5s after hydration (5b: 918). The server sends 47 more, 42 of them the rail. The chunk draws the backdrop's 128 at every width, hidden below 1024px (see "Known gaps") |
+| Hydration at 4× CPU | ≤ +11ms | 60ms median against 53ms before the Journey: +7ms. 5b measured 59ms (+6ms) in the same run |
+| Long tasks while scrolling, 4× CPU | none over 50ms | None at 375, 1024 or 1440. No task over 50ms in 5 untraced passes per width, and none over 40ms in 6 traced passes per width (3 on the fix's first build, 3 on the final one). The longest per pass: 375 14–20ms, 1024 20–33ms, 1440 22–28ms. Before the reach fix: one 55ms task in 9 traced passes, and a 23–26ms task at every reach point |
+| Style and layout reads while scrolling the Journey | none (new e2e) | None at 375, 1024 and 1440. Before the reach fix, one pass down made 384 reads for the stars, 224 for the letters and 14 `getAnimations` calls |
+| LCP element | The H1 | The H1, on phones and desktop, first and returning visits (Lighthouse) |
+| CLS | < 0.01 | Lighthouse: 0.0003 on first visits, 0 on returning ones, phone and desktop. Under 0.01 in e2e as the scene arms on `/#journey`, `/#riders` and `/#stars` at 1024 and 1440 |
+
+How hydration was measured: as for 5b. The `pre-Journey` (`310334b`), 5b (`e109fcd`) and 5c builds were served side by side and loaded in turn, 15 rounds, at 4× CPU on a 375×812 phone with no WebGL 2. Each sample is the long task that ends last before `<html data-hydrated>` appears. The machine was calmer than in 5b's run (before the Journey: 53ms now, 55ms then; 5b: +6ms now, +11ms then), so only same-run comparisons count.
+
+How long tasks were measured: the Journey scrolled top to bottom at 24px a frame (under the fast-scroll speed, so every flourish plays), at 4× CPU, returning visit, no WebGL 2, at 375×812, 1024×768 and 1440×900. Untraced passes count tasks of 50ms and over (Long Tasks API). Traced passes record every task's length from a light Chrome trace (task boundaries only, no stacks). A `next dev` server was running, idle, throughout.
+
+Hydration, the long-task passes and Lighthouse ran on the build before the anchor-sync fix. That fix adds 0.10 KB gz before `load` and does nothing until a link is clicked. The byte counts, the screenshots and the gate are from the final build.
+
+**Lighthouse.** Simulated throttling, Lighthouse 13.9.1, Chrome without a GPU, 3 rounds each. Phone is Lighthouse's default (a Moto G Power on slow 4G, 4× CPU); desktop is its desktop preset (1350×940, no CPU slowdown). The DOM is 1,081–1,083 elements.
+
+| Form | Visit | Performance | Accessibility | Best practices | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| Phone | First | 100 | 96 \* | 100 | 0.91s | 0ms | 0.0003 |
+| Phone | Returning | 100 | 100 | 96 † | 0.91s | 3–4ms | 0 |
+| Desktop | First | 100 | 96 \* | 100 | 0.25–0.26s | 0ms | 0.0003 |
+| Desktop | Returning | 100 | 96 ‡ | 96 † | 0.25s | 0ms | 0 |
+
+\* As since 4b: axe read the hero sub-line partway through its word reveal.
+† As since 5a: Chrome without a GPU logs WebGL "no context" errors while the hero keeps its SVG.
+‡ New in 5c, desktop only. axe runs once, with the page at its top. The sky is pinned inside the Journey, so at that moment nothing dark lies behind the night levels far below, and their white and gold text fails against the page's ivory (12 nodes). With each level settled on screen, axe (4.14) finds no contrast failure at 1024×768, 1350×940 or 1440×900. It cannot read the sky's gradient, so it marks those checks "incomplete"; the pixel-sampled e2e test checks them at every 10% of the Journey. It does not appear on first visits.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| `JourneySky.tsx` and `JourneyScene.tsx` server-rendered | Rendered by the chunk, through a portal, into the backdrop the server leaves empty | They show only while the scene runs, so they cost the page no HTML and no hydration |
+| The night beat only where the live layout shows | It takes its room wherever the live scene can run (motion and JavaScript), from the first paint, and keeps it when the chunk fails, as a band of night sky | Taking it away once the chunk failed would move everything below it |
+| A sticky rail | Sticky only on a screen at least 34rem tall | Below that the whole rail does not fit clear of the navbar and the WhatsApp button, so it scrolls with the page and focus can always reach it (accessibility review) |
+| The vehicle at station *i* when level *i* is centred | When level *i* settles: centred, or top at the top when it is taller than the screen | On a short laptop (1280×600) a level is 630–662px tall, and a rail link landed with the previous level's vehicle (React review) |
+| The star burst and letter bounce as 5b built them, with GSAP | Web Animations: each burst's flights worked out at setup (`burstFlights`), the letters bounced with `element.animate`, each badge icon's GSAP state set at setup, and the scene holding on to its vehicle pop | GSAP reads an element's style the first time it tweens it, and lays out the page for an `<svg>` star (it sets `display`, calls `getBoundingClientRect`, then removes `display`). A pass down the Journey made 384 star reads and 224 letter reads, and at 4× CPU the scroll handler at each reach point traced 30–47ms; it now traces 9–18ms. DESIGN.md §6 names Motion for star bursts. 5b used GSAP to keep one library in the chunk, and Motion itself plays transform and opacity on the Web Animations API, so this keeps to §6 without adding Motion |
+| — | `CSS_EASE`, the EASE curves as CSS for the Web Animations API, in `lib/motion/css-ease.ts` | Not in `tokens.ts`: the hero imports the tokens before `load`, and there the two strings added 0.04 KB to JS before `load` |
+| — | Vehicles in `art/vehicles.tsx`; `SKIES` in `lib/journey/sky.ts` (`content/levels.ts` re-exports it) | The panel and the static scenes share the art; the chunk shares the sky order |
+| — | One `sr-only` name per rail link | Split over the number and the name, Chrome read "Level 3 : Riders" |
+| — | The rail's track stops at the dots | Drawn from centre to centre, it covered the number above and took its clicks |
+| — | Setting up goes through `addOrKeepStatic` | gsap's `Context.add` puts gsap's current context back only on a normal return. A throw left every later tween on the page recorded in the Journey's context. This also covers 5b's level setup |
+| — | e2e (`journey-reads.spec.ts`): scrolling the Journey down and back reads no style or layout inside it, at 375, 1024 and 1440 | Reads made the long tasks. The test catches a new one at any width, without timing noise. Playwright's trace is off in that file: its snapshots read every element's scroll position |
+| — | The "pops the badge" e2e test gives the letters up to 6 frames to start moving | A Web Animation starts on the frame after it is made; GSAP had dated its tweens back into the current one |
+| — | A click on an in-page link first brings Lenis up to the page (`providers/lenis-anchor-sync.ts`): a capture-phase listener calls `lenis.reset()` when Lenis and the page are a pixel or more apart | Lenis hears of a scroll it didn't make, such as focus bringing a rail link onto the screen, only at the next frame's scroll event, and it measures a link's target from the scroll it last saw. A link focused and activated in the same frame (assistive tech and voice control can do both at once) glided from the top of the page and stopped 880–1,132px short. The gate's short-laptop rail test caught it in 3 of 16 runs at 4 workers. A new e2e test focuses and clicks in one go: it failed every time before the fix, and both tests passed 16 of 16 after it |
+
+**Reviews.** The React/TypeScript and accessibility reviewers found nothing above MEDIUM. Each finding below was checked against the code, and each fix has a test that failed first.
+
+Fixed:
+- the scene's cleanup now undoes every write. Set up again (across 1024px, or with motion back on), it had kept the last vehicle's opacity and turn: two vehicles showed, the new one turned twice;
+- a throw while setting up no longer leaves gsap's current context set (`addOrKeepStatic`, unit test);
+- `data-static` after the scene armed brings back the static layout;
+- the settle points on short screens;
+- the rail on short screens;
+- the rail name stays under the pointer.
+
+The reach fix had a TypeScript review of its own: nothing above LOW. Two findings were taken:
+- the reduced-motion leftovers test also checks the badge icons, which all get a GSAP state at setup now (the revert leaves none);
+- the reads test records more of the calls that read layout (`scrollTop`, `scrollLeft`, `innerText`, `checkVisibility`, `getComputedTextLength`) and is named for exactly what it proves.
+
+The anchor-sync fix had a TypeScript review too, checked against Lenis 1.3.32's code: nothing above LOW. Its `a[href*='#']` also matches links to other pages and a bare `#`, which Lenis does not glide for. There a reset only brings Lenis up to a page it is already out of step with, so the page scrolls as before, and matching Lenis's own test (same host and path, a hash) would cost more code than it saves.
+
+Kept:
+- **A second reach within a second bursts again while the first stars still fly** (up to 16 stars for a moment), as 5b's burst did. Each star removes itself when its flight ends.
+- **The badge's re-reach and cleanup paths have no unit test.** The e2e tests cover a reach, a reach skipped by a fast scroll, and the revert.
+- **"Passed" is shown by colour alone.** It is not exposed to assistive tech, but `aria-current` already says where the visitor is.
+- **No re-measure on font or content changes** without a resize. The fonts are preloaded (`next/font`) and loaded before `load`, which is before the chunk. The level heights were checked: they are the same when the scene arms as once every level is live.
+- **The vehicle list is read from the levels' `data-vehicle`** rather than the content module, which would add the copy to the chunk. A missing one throws into `QuietBoundary`, and the Journey stays static.
+
+**Known gaps**
+- **Lighthouse desktop, returning visit: accessibility 96** (‡ above). axe at the top of the page cannot see the sky each level will have when it is read. Phase 9's axe pass should also check each level settled on screen, as was done here, not only the top of the page.
+- **The backdrop is drawn at every width.** The chunk draws the sky and the scene panel (128 elements) on phones and tablets too, hidden below 1024px, so a change across 1024px (a tablet turned) only has to arm the scene. They arrive after `load` and are not hydrated. Drawing them only from 1024px would spare phones that commit.
+- **A rail or anchor link jumps, then glides.** Lenis does not stop the link's default jump: the browser jumps first, then Lenis glides from where the page was. The jump is overwritten before the next paint, so nothing flashes, but a script reading between frames sees it. The e2e link tests wait for the scroll to rest.
+- **The longest tasks left while scrolling** are 20–33ms, around Flyers' reach and the turn to night, under 40ms in every pass.
+- **Two frame gaps of 1.5–2.0s with no long task** showed up in 50 untraced passes, both before the reach fix, in passes with the letters switched off. Traces never showed one; they look like the machine rather than the page.
 
 ### 5d. Stars finale
 

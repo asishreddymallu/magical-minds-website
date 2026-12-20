@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { springAt, springEase, springSettleTime } from "./spring";
+import { springAt, springEase, springLinear, springSettleTime } from "./spring";
 import { SPRING } from "./tokens";
 
 describe("springAt", () => {
@@ -51,5 +51,24 @@ describe("springEase", () => {
 
   it("can be stretched over another duration", () => {
     expect(springEase(SPRING, 2)(0.5)).toBeCloseTo(springAt(SPRING, 1), 9);
+  });
+});
+
+describe("springLinear", () => {
+  const points = (easing: string) => easing.slice("linear(".length, -1).split(", ").map(Number);
+
+  it("plays the spring as a CSS linear() easing, from 0 to exactly 1", () => {
+    const easing = springLinear(SPRING);
+    expect(easing.startsWith("linear(0, ")).toBe(true);
+    const values = points(easing);
+    expect(values).toHaveLength(25);
+    expect(values.at(-1)).toBe(1);
+  });
+
+  it("follows the spring, overshoot included, step by step", () => {
+    const values = points(springLinear(SPRING, 10));
+    const duration = springSettleTime(SPRING);
+    values.slice(0, -1).forEach((value, index) => expect(value).toBeCloseTo(springAt(SPRING, (index / 10) * duration), 3));
+    expect(Math.max(...values)).toBeGreaterThan(1);
   });
 });

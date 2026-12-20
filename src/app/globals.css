@@ -479,6 +479,13 @@
     --journey-line: 3px;
     --journey-band: 4rem; /* the fade between two skies, inside the top padding */
     --journey-clear-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem + 1rem);
+    /* The night skies' stars (DESIGN.md §2): gold and white dots in three loose grids. */
+    --journey-stars:
+      radial-gradient(circle, var(--color-gold) 0 1.5px, transparent 2px),
+      radial-gradient(circle, var(--color-white) 0 1px, transparent 1.5px),
+      radial-gradient(circle, var(--color-gold-soft) 0 1px, transparent 1.5px);
+    --journey-stars-size: 223px 197px, 151px 167px, 97px 113px;
+    --journey-stars-at: 37px 51px, 101px 13px, 23px 71px;
   }
 
   .journey-intro {
@@ -530,18 +537,9 @@
     z-index: -1;
     pointer-events: none;
     mask-image: linear-gradient(#000 25svh, transparent 42svh);
-    background-image:
-      radial-gradient(circle, var(--color-gold) 0 1.5px, transparent 2px),
-      radial-gradient(circle, var(--color-white) 0 1px, transparent 1.5px),
-      radial-gradient(circle, var(--color-gold-soft) 0 1px, transparent 1.5px);
-    background-size:
-      223px 197px,
-      151px 167px,
-      97px 113px;
-    background-position:
-      37px 51px,
-      101px 13px,
-      23px 71px;
+    background-image: var(--journey-stars);
+    background-size: var(--journey-stars-size);
+    background-position: var(--journey-stars-at);
     opacity: 0.45;
   }
 
@@ -768,6 +766,11 @@
     .journey {
       --journey-rail: 56px;
       --journey-gap: 40px;
+      /*
+       * From 1024px the stars keep to the scene's side, clear of the copy column, which ends before
+       * half the width at every desktop size (49.2% at 1024px), so no dot sits behind a letter.
+       */
+      --journey-stars-mask: linear-gradient(to right, transparent 52%, #000 64%);
     }
 
     .journey-intro {
@@ -779,7 +782,7 @@
     }
 
     .journey-level[data-tone="dark"]::before {
-      mask-image: linear-gradient(to right, transparent 45%, #000 60%);
+      mask-image: var(--journey-stars-mask);
     }
 
     .journey-level-grid {
@@ -851,6 +854,381 @@
   /* A heading's text, which rises into it from below (reveal.ts). Its own block, so it moves as one. */
   .journey-rise {
     display: block;
+  }
+
+  /*
+   * The desktop Journey (docs/PLAN.md, Phase 5c; D7: pin the scene, scroll the copy). The levels
+   * share the stage's one grid cell with the backdrop and the progress rail, which take no room of
+   * their own. Below 1024px only the levels show.
+   *   The progress rail shows from 1024px whatever happens; it is sticky only while the live scene
+   *   can run (motion, JavaScript, and the chunk not failed: data-static), on a screen that holds it.
+   *   The night beat takes its room wherever the live scene can run, from the first paint, so the
+   *   levels never move when the scene arms.
+   *   The backdrop shows once the scene has armed (data-scene, desktop-scene.ts), with its first
+   *   frame already drawn: then the levels drop their own skies, stars and scenes for it.
+   * With reduced motion, without JavaScript, or once the motion has failed, the two-column layout
+   * stays as it is and nothing is sticky.
+   */
+  .journey-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  .journey-backdrop,
+  .journey-rail,
+  .journey-beat {
+    display: none;
+  }
+
+  /*
+   * The progress rail (ProgressRail.tsx): a navy pill of the eight stations in the middle of the
+   * page's right margin, its links 44px tall, centred on the screen and clear of the navbar and the
+   * WhatsApp button. Positioned and over the levels, so their skies never paint over it.
+   */
+  .journey-rail {
+    --rail-width: 40px;
+    --rail-step: 44px;
+    --rail-dot: 28px;
+    --rail-top: max(6rem, calc(50svh - (8 * var(--rail-step) + 12px) / 2));
+  }
+
+  @media (width >= 64rem) {
+    .journey-rail {
+      display: block;
+      position: relative;
+      z-index: 1;
+      align-self: start;
+      justify-self: end;
+      width: var(--rail-width);
+      margin-top: var(--rail-top);
+      margin-right: calc(max(0px, (100% - var(--container-7xl)) / 2) + (max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-right)) - var(--rail-width)) / 2);
+      padding-block: 6px;
+      border-radius: 9999px;
+      background-color: var(--color-navy-950);
+      box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.16),
+        var(--shadow-soft);
+
+      & a {
+        position: relative;
+        display: grid;
+        place-items: center;
+        height: var(--rail-step);
+        border-radius: 9999px;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: var(--color-navy-100);
+
+        /* Gold, as on any dark surface (the rail is one); drawn inside the pill. */
+        &:focus-visible {
+          outline-offset: -4px;
+        }
+      }
+
+      /*
+       * The track to each station after the first, from the dot before it to its own: gold as far as
+       * the level on the screen. It stops at the dots, so it never crosses a number or takes a click
+       * meant for the station above.
+       */
+      & li + li a::before {
+        content: "";
+        position: absolute;
+        bottom: calc(50% + var(--rail-dot) / 2);
+        left: calc(50% - 1px);
+        width: 2px;
+        height: calc(var(--rail-step) - var(--rail-dot));
+        background-color: var(--color-navy-700);
+        pointer-events: none;
+        transition: background-color var(--duration-base) var(--ease-out-expo);
+      }
+
+      & a:is([data-passed], [aria-current="step"])::before {
+        background-color: var(--color-gold);
+      }
+    }
+
+    .journey-rail-dot {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: var(--rail-dot);
+      height: var(--rail-dot);
+      border-radius: 9999px;
+      background-color: var(--color-navy-950);
+      transition:
+        background-color var(--duration-base) var(--ease-out-expo),
+        color var(--duration-base) var(--ease-out-expo);
+
+      [data-passed] > & {
+        color: var(--color-gold);
+      }
+
+      [aria-current="step"] > & {
+        background-color: var(--color-gold);
+        color: var(--color-navy-950);
+      }
+
+      @media (forced-colors: active) {
+        [aria-current="step"] > & {
+          forced-color-adjust: none;
+          background-color: Highlight;
+          color: HighlightText;
+        }
+      }
+    }
+
+    /*
+     * The level's name, beside its station on hover and focus; always in the link's name. Showing,
+     * it is part of the link, with a bridge over the gap to the station, so the pointer can move
+     * onto it without it going (WCAG 1.4.13).
+     */
+    .journey-rail-name {
+      position: absolute;
+      top: 50%;
+      right: calc(100% + 0.75rem);
+      translate: 0 -50%;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      background-color: var(--color-navy-950);
+      color: var(--color-white);
+      font-size: var(--text-small);
+      line-height: var(--text-small--line-height);
+      white-space: nowrap;
+      box-shadow: var(--shadow-soft);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--duration-fast) var(--ease-out-expo);
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        left: 100%;
+        width: 0.75rem;
+      }
+
+      a:is(:hover, :focus-visible) > & {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+  }
+
+  @media (width >= 64rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    /* Only where the whole rail fits clear of the navbar and the WhatsApp button: on a shorter screen it scrolls with the page. */
+    @media (height >= 34rem) {
+      .journey:not([data-static]) .journey-rail {
+        position: sticky;
+        top: var(--rail-top);
+      }
+    }
+
+    /*
+     * The night beat (NightBeat.tsx): a screen with no text, where the live sky turns to night.
+     * Until the scene arms it paints that itself, dusk into navy-800 with the stars coming out, and
+     * the first night level after it starts on its own sky, with no band to fade in.
+     */
+    .journey-beat {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      height: 100svh;
+      background-image: linear-gradient(var(--color-dusk), var(--color-navy-800));
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background-image: var(--journey-stars);
+        background-size: var(--journey-stars-size);
+        background-position: var(--journey-stars-at);
+        mask-image: var(--journey-stars-mask), linear-gradient(transparent 35%, #000);
+        mask-composite: intersect;
+        opacity: 0.45;
+      }
+
+      & + .journey-level {
+        background-image: none;
+      }
+    }
+
+    /* The gold line through the beat, on the levels' rail column. */
+    .journey-beat-line {
+      display: grid;
+      grid-template-columns: var(--journey-rail) minmax(0, 1fr);
+      column-gap: var(--journey-gap);
+
+      &::before {
+        content: "";
+        justify-self: center;
+        width: var(--journey-line);
+        background-color: var(--color-gold);
+      }
+    }
+
+    /* Should the motion fail even after the scene armed (data-static), the static layout takes over. */
+    .journey[data-scene]:not([data-static]) {
+      .journey-backdrop {
+        display: block;
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: 100svh;
+        pointer-events: none;
+      }
+
+      :is(.journey-level, .journey-beat) {
+        background: none;
+      }
+
+      :is(.journey-level, .journey-beat)::before {
+        content: none;
+      }
+
+      .journey-scene {
+        visibility: hidden;
+      }
+
+      .journey-sky > * {
+        will-change: opacity;
+      }
+    }
+
+    /* Windows contrast themes drop gradients and recolour the art: the levels keep their own scenes. */
+    @media (forced-colors: active) {
+      .journey[data-scene]:not([data-static]) {
+        .journey-backdrop {
+          display: none;
+        }
+
+        .journey-scene {
+          visibility: visible;
+        }
+      }
+    }
+  }
+
+  /*
+   * The pinned sky (live/JourneySky.tsx): a layer per sky, each a gentle gradient of its own that
+   * keeps the text's contrast (lighter towards the horizon by day, darker overhead by night), and
+   * the stars, kept to the scene's side. desktop-scene.ts sets every opacity.
+   */
+  .journey-sky,
+  .journey-sky > * {
+    position: absolute;
+    inset: 0;
+  }
+
+  .journey-sky > [data-sky] {
+    opacity: 0;
+  }
+
+  .journey-sky > [data-sky="ivory"] {
+    background-image: linear-gradient(var(--color-ivory) 40%, var(--color-ivory-deep));
+  }
+
+  .journey-sky > [data-sky="sky"] {
+    background-image: linear-gradient(var(--color-sky) 35%, var(--color-ivory));
+  }
+
+  .journey-sky > [data-sky="dusk"] {
+    background-image: linear-gradient(var(--color-dusk) 45%, var(--color-sky));
+  }
+
+  .journey-sky > [data-sky="navy-800"] {
+    background-image: linear-gradient(var(--color-navy-900), var(--color-navy-800) 60%);
+  }
+
+  .journey-sky > [data-sky="navy-950"] {
+    background-image: linear-gradient(var(--color-navy-950) 50%, var(--color-navy-900));
+  }
+
+  .journey-sky-stars {
+    background-image: var(--journey-stars);
+    background-size: var(--journey-stars-size);
+    background-position: var(--journey-stars-at);
+    mask-image: var(--journey-stars-mask);
+    opacity: 0;
+  }
+
+  /*
+   * The scene panel (live/JourneyScene.tsx): the levels' scene column, below the navbar, as a window
+   * onto the map with soft edges. The route ahead is a soft band (for the day skies) with gold dots
+   * (for the night); the route behind is drawn in gold (pathLength 1: the dash offset is the share
+   * still to come). A station glows once reached. A vehicle springs in on its own middle.
+   */
+  .journey-panel {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: var(--journey-rail) minmax(0, 5fr) minmax(0, 6fr);
+    column-gap: var(--journey-gap);
+    padding-block: 7rem 4rem;
+  }
+
+  .journey-panel-art {
+    grid-column: 3;
+    width: 100%;
+    height: 100%;
+    mask-image:
+      linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+      linear-gradient(transparent, #000 10%, #000 90%, transparent);
+    mask-composite: intersect;
+  }
+
+  .journey-cloud {
+    fill: var(--color-white);
+    opacity: 0.85;
+  }
+
+  .journey-route,
+  .journey-route-dots,
+  .journey-route-drawn {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .journey-route {
+    stroke: var(--color-navy-500);
+    stroke-opacity: 0.3;
+    stroke-width: 10;
+  }
+
+  .journey-route-dots {
+    stroke: var(--color-gold);
+    stroke-width: 2.5;
+    stroke-dasharray: 0 0.012;
+    opacity: 0.75;
+  }
+
+  .journey-route-drawn {
+    stroke: var(--color-gold);
+    stroke-width: 4.5;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+
+  .journey-station-glow {
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out-expo);
+
+    [data-lit] > & {
+      opacity: 1;
+    }
+
+    [data-lit] > &:first-child {
+      opacity: 0.45;
+    }
+  }
+
+  .journey-ride {
+    transform-origin: 0 0;
   }
 }
 

@@ -34,6 +34,19 @@ export async function scrollToTopOf(page: Page, id: string): Promise<void> {
     .toBe(true);
 }
 
+/** Scrolls to `y` and holds there, retrying while a smooth (Lenis) scroll is still under way. */
+export async function scrollToY(page: Page, y: number): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((target) => {
+        if (Math.abs(window.scrollY - target) < 1) return true;
+        window.scrollTo(0, target);
+        return false;
+      }, y),
+    )
+    .toBe(true);
+}
+
 /** The scroll position where a level rests: its bottom on the bottom of the screen, where its sum is solved. */
 export function restScrollY(page: Page, id: string): Promise<number> {
   return page.evaluate((target) => {

@@ -25,6 +25,8 @@ export const JOURNEY = {
   levelLabel: "Level",
   /** Screen readers hear it before the sum: "The sum: 27 plus 15 equals 42". */
   sumLabel: "The sum",
+  /** The progress rail beside the levels from 1024px (Phase 5c): a link to each level, "Level 3: Riders". */
+  railLabel: "Journey levels",
 } as const;
 
 /**

@@ -1,7 +1,10 @@
 /**
  * The star burst when a Journey badge is reached (DESIGN.md §6: "star burst on badge unlocks").
- * Seeded, so each level always bursts the same way and tests can pin it.
+ * Seeded, so each level always bursts the same way and tests can pin it. Each star's flight is
+ * worked out here, from the seed alone, as keyframes for the Web Animations API: a burst reads
+ * nothing from the page, so reaching a level mid-scroll never makes the browser lay it out.
  */
+import { CSS_EASE } from "@/lib/motion/css-ease";
 
 /** Stars in a burst: one per side, all round the badge. */
 export const BURST_STARS = 8;
@@ -57,4 +60,38 @@ export function burstStars(seed: number, count: number = BURST_STARS): BurstStar
       red,
     };
   });
+}
+
+/** A star fades over this share of its flight, the last. */
+export const BURST_FADE_SHARE = 0.5;
+/** The fade's ease: t², a quadratic ease-in (GSAP's power1.in), as a CSS curve. */
+export const BURST_FADE_EASE = "cubic-bezier(0.3333, 0, 0.6667, 0.3333)";
+
+/** One star's flight, as Element.animate takes it. */
+export interface StarFlight {
+  readonly red: boolean;
+  readonly keyframes: readonly Keyframe[];
+  readonly timing: Readonly<KeyframeEffectOptions>;
+}
+
+/**
+ * Out of the badge's centre to the star's place, turning and growing (out-expo, DESIGN.md §6),
+ * seen in full and then fading out over the last share. Transform and opacity only.
+ */
+export function starFlight({ x, y, rotation, scale, delay, duration, red }: BurstStar): StarFlight {
+  return {
+    red,
+    keyframes: [
+      { offset: 0, transform: "translate(0px, 0px) rotate(0deg) scale(0)", opacity: 1, easing: CSS_EASE.outExpo },
+      { offset: 1 - BURST_FADE_SHARE, opacity: 1, easing: BURST_FADE_EASE },
+      { offset: 1, transform: `translate(${x}px, ${y}px) rotate(${rotation}deg) scale(${scale})`, opacity: 0 },
+    ],
+    // "both": unseen through its delay, and faded out until it is taken away.
+    timing: { duration: duration * 1000, delay: delay * 1000, fill: "both" },
+  };
+}
+
+/** A level's whole burst, worked out once from its seed. */
+export function burstFlights(seed: number): StarFlight[] {
+  return burstStars(seed).map(starFlight);
 }

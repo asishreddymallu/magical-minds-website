@@ -75,15 +75,14 @@ describe("the Journey, server-rendered in its final state (Phase 5a)", () => {
   });
 
   it("lists the eight levels in order, each heading read once", () => {
-    const journey = page.querySelector(`#${JOURNEY_ID}`) as HTMLElement;
-    const list = within(journey).getByRole("list");
+    const list = page.querySelector<HTMLElement>(".journey-levels")!;
     expect(within(list).getAllByRole("listitem")).toHaveLength(LEVELS.length);
     const headings = within(list).getAllByRole("heading", { level: 3 });
     expect(headings.map((heading) => heading.querySelector(".sr-only")?.textContent)).toEqual(LEVELS.map((level) => level.name));
   });
 
   it("says it is a list, which Safari forgets for a list without bullets unless told", () => {
-    expect(page.querySelector(`#${JOURNEY_ID} ol`)?.getAttribute("role")).toBe("list");
+    expect(page.querySelector(".journey-levels")?.getAttribute("role")).toBe("list");
   });
 
   it.each(LEVELS.map((level, index) => [level.name, level, index + 1] as const))(
@@ -100,7 +99,7 @@ describe("the Journey, server-rendered in its final state (Phase 5a)", () => {
   );
 
   it("ends at Stars, the section the night toggle lands on", () => {
-    expect(page.querySelector("ol > li:last-child")?.id).toBe(STARS_ID);
+    expect(page.querySelector(".journey-levels > li:last-child")?.id).toBe(STARS_ID);
   });
 
   it.each(LEVELS.map((level) => [level.name, level] as const))("%s: its sky, and a dark surface on a night sky", (_name, level) => {
@@ -179,6 +178,43 @@ describe("the Journey, server-rendered in its final state (Phase 5a)", () => {
       const svgs = [...item.querySelectorAll("svg")];
       expect(svgs.every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
     }
+  });
+});
+
+describe("the desktop stage (Phase 5c), as the server sends it", () => {
+  const NIGHT_AT = LEVELS.findIndex((level) => skyTone(level.sky) === "dark");
+
+  it("has a progress rail: a named list of links, one per level, in order, each to its level", () => {
+    const rail = within(page).getByRole("navigation", { name: JOURNEY.railLabel });
+    expect(within(rail).getByRole("list")).toBeTruthy();
+    const links = within(rail).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(LEVELS.map((level) => `#${level.slug}`));
+    LEVELS.forEach((level, index) =>
+      expect(within(rail).getByRole("link", { name: `${JOURNEY.levelLabel} ${index + 1}: ${level.name}` })).toBe(links[index]),
+    );
+  });
+
+  it("marks no level as current: the motion chunk does, as the visitor scrolls", () => {
+    expect(page.querySelectorAll(".journey-rail [aria-current]")).toHaveLength(0);
+  });
+
+  it("puts the night beat between the last day level and the first night one, hidden and wordless", () => {
+    const beat = page.querySelector<HTMLLIElement>(".journey-beat")!;
+    expect(beat.getAttribute("aria-hidden")).toBe("true");
+    expect(beat.textContent).toBe("");
+    expect(beat.previousElementSibling?.id).toBe(LEVELS[NIGHT_AT - 1].slug);
+    expect(beat.nextElementSibling?.id).toBe(LEVELS[NIGHT_AT].slug);
+    expect(page.querySelectorAll(".journey-beat")).toHaveLength(1);
+  });
+
+  it("leaves the backdrop empty for the motion chunk, hidden from assistive tech", () => {
+    const backdrop = page.querySelector(".journey-backdrop")!;
+    expect(backdrop.getAttribute("aria-hidden")).toBe("true");
+    expect(backdrop.childElementCount).toBe(0);
+  });
+
+  it("tells the chunk each level's vehicle", () => {
+    expect(LEVELS.map((level) => levelItem(level).dataset.vehicle)).toEqual(LEVELS.map((level) => level.vehicle));
   });
 });
 

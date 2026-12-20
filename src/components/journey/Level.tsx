@@ -35,6 +35,7 @@ export function Level({ level, number, previousSky }: LevelProps) {
       data-sky={level.sky}
       data-tone={tone}
       data-surface={tone === "dark" ? "dark" : undefined}
+      data-vehicle={level.vehicle}
       style={sky}
     >
       <div className="page-container journey-level-grid">

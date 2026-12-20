@@ -4,6 +4,7 @@ import type { LenisOptions } from "lenis";
 import { ReactLenis, useLenis } from "lenis/react";
 import { useEffect, type ReactNode } from "react";
 import { gsap, ScrollTrigger } from "@/lib/motion/gsap";
+import { syncLenisBeforeAnchorClicks } from "./lenis-anchor-sync";
 import { RouteChangeReset } from "./RouteChangeReset";
 
 /**
@@ -41,6 +42,13 @@ function GsapTickerBridge() {
   return null;
 }
 
+/** Brings Lenis up to the page before it glides to an in-page link (see lenis-anchor-sync.ts). */
+function AnchorClickSync() {
+  const lenis = useLenis();
+  useEffect(() => (lenis ? syncLenisBeforeAnchorClicks(lenis) : undefined), [lenis]);
+  return null;
+}
+
 interface SmoothScrollProps {
   children: ReactNode;
 }
@@ -49,6 +57,7 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
   return (
     <ReactLenis root options={LENIS_OPTIONS}>
       <GsapTickerBridge />
+      <AnchorClickSync />
       <RouteChangeReset />
       {children}
     </ReactLenis>

@@ -1,15 +1,24 @@
+import { Fragment } from "react";
 import { Container } from "@/components/ui/Container";
 import { JOURNEY, JOURNEY_END_ID, JOURNEY_ID } from "@/content/journey";
-import { LEVELS } from "@/content/levels";
+import { LEVELS, skyTone } from "@/content/levels";
 import { JourneyLoader } from "./JourneyLoader";
 import { JourneySprite } from "./JourneySprite";
 import { Level } from "./Level";
+import { NightBeat } from "./NightBeat";
+import { ProgressRail } from "./ProgressRail";
+
+/** The night beat goes before the first level on a night sky, where the text turns white. */
+const NIGHT_AT = LEVELS.findIndex((level) => skyTone(level.sky) === "dark");
 
 /**
  * The Journey (DESIGN.md §7; docs/PLAN.md, Phase 5a): from the ground to the stars, eight levels in
  * one long scroll. Everything here is server-rendered and final: it is the whole Journey without
  * JS, with reduced motion, and for search engines. Motion arrives in a lazy chunk (Phase 5b,
  * JourneyLoader) and never changes this layout. "Skip the journey" jumps over the levels to JourneyEnd.
+ * From 1024px the levels share a stage with the progress rail and an empty backdrop, which the
+ * motion chunk fills with the pinned sky and scene panel (Phase 5c); both stay on the screen while
+ * the levels scroll past them, each taking no room of its own.
  */
 export function Journey() {
   return (
@@ -28,12 +37,19 @@ export function Journey() {
           </svg>
         </a>
       </Container>
-      {/* role="list": Safari drops the list role from a list without bullets, and with it "1 of 8". */}
-      <ol role="list" className="journey-levels">
-        {LEVELS.map((level, index) => (
-          <Level key={level.slug} level={level} number={index + 1} previousSky={LEVELS[index - 1]?.sky ?? "ivory"} />
-        ))}
-      </ol>
+      <div className="journey-stage">
+        <div className="journey-backdrop" aria-hidden="true" />
+        <ProgressRail />
+        {/* role="list": Safari drops the list role from a list without bullets, and with it "1 of 8". */}
+        <ol role="list" className="journey-levels">
+          {LEVELS.map((level, index) => (
+            <Fragment key={level.slug}>
+              {index === NIGHT_AT ? <NightBeat /> : null}
+              <Level level={level} number={index + 1} previousSky={LEVELS[index - 1]?.sky ?? "ivory"} />
+            </Fragment>
+          ))}
+        </ol>
+      </div>
       <JourneyLoader />
     </section>
   );

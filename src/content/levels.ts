@@ -5,14 +5,14 @@
  */
 import { PHONE_RODS } from "@/lib/abacus/framing";
 import type { Sum } from "@/lib/abacus/sum";
+import type { Sky } from "@/lib/journey/sky";
 import { STARS_ID } from "./journey";
 
 /** Every level's abacus: the phone abacus's 5 rods at every width, big enough to read beside its sum. */
 export const JOURNEY_ABACUS_RODS = PHONE_RODS;
 
-/** The Journey's skies, from morning to deep night (DESIGN.md §2, the day → night gradient). */
-export const SKIES = ["ivory", "sky", "dusk", "navy-800", "navy-950"] as const;
-export type Sky = (typeof SKIES)[number];
+/** The Journey's skies, from morning to deep night: defined with the desktop sky that crossfades them (sky.ts). */
+export { SKIES, type Sky } from "@/lib/journey/sky";
 
 /** Text on navy-800 and darker is white and gold; on the lighter skies it is navy and ink (DESIGN.md §2). */
 export type Tone = "light" | "dark";

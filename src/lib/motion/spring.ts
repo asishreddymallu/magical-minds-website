@@ -36,3 +36,13 @@ export function springSettleTime(spring: SpringConfig, tolerance: number = SETTL
 export function springEase(spring: SpringConfig, duration: number = springSettleTime(spring)): (progress: number) => number {
   return (progress) => (progress >= 1 ? 1 : springAt(spring, progress * duration));
 }
+
+/**
+ * The spring as a CSS `linear()` easing over its settle time, `points` steps long: for the Web
+ * Animations API, which takes CSS easings (the desktop scene's vehicle pop). Ends exactly at rest.
+ */
+export function springLinear(spring: SpringConfig, points = 24): string {
+  const duration = springSettleTime(spring);
+  const values = Array.from({ length: points }, (_, index) => Math.round(springAt(spring, (index / points) * duration) * 1000) / 1000);
+  return `linear(${[...values, 1].join(", ")})`;
+}

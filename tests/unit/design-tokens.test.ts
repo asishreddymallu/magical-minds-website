@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_COLOURS } from "@/components/abacus/scene-parts";
+import { CSS_EASE } from "@/lib/motion/css-ease";
 import { DURATION, EASE, SPRING } from "@/lib/motion/tokens";
 import { codeTableRows, cssVariables, designDoc, section } from "./helpers/read-tokens";
 
@@ -57,6 +58,13 @@ describe("globals.css matches DESIGN.md", () => {
     const bezier = `cubic-bezier(${curve.join(", ")})`;
     expect(section(6)).toContain(`\`${name}\`: \`${bezier}\``);
     expect(css.get(name)).toBe(bezier);
+  });
+
+  it.each([
+    ["ease-out-expo", "outExpo"],
+    ["ease-in-out", "inOut"],
+  ] as const)("gives the Web Animations API --%s as globals.css has it", (name, key) => {
+    expect(CSS_EASE[key]).toBe(css.get(name));
   });
 
   it("uses the spring from DESIGN.md", () => {

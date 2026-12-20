@@ -353,14 +353,19 @@ test.describe("a level, as the visitor scrolls to it", () => {
       { id: level.slug, line: REACH_LINE },
     );
     await scrollGradually(page, reachY);
-    const during = await page.evaluate((id) => {
+    const during = await page.evaluate(async (id) => {
       const element = document.getElementById(id)!;
+      const stars = element.querySelectorAll(".journey-burst").length;
+      const red = element.querySelectorAll(".journey-burst.fill-red").length;
       const moved = (transform: string) => transform !== "none" && !new DOMMatrix(transform).isIdentity;
-      return {
-        stars: element.querySelectorAll(".journey-burst").length,
-        red: element.querySelectorAll(".journey-burst.fill-red").length,
-        lettersMoving: [...element.querySelectorAll("[data-letter]")].some((letter) => moved(getComputedStyle(letter).transform)),
-      };
+      const letters = [...element.querySelectorAll("[data-letter]")];
+      // The bounce is a Web Animation, which starts on the frame after the reach: a few frames' grace.
+      let lettersMoving = false;
+      for (let frame = 0; frame < 6 && !lettersMoving; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        lettersMoving = letters.some((letter) => moved(getComputedStyle(letter).transform));
+      }
+      return { stars, red, lettersMoving };
     }, level.slug);
     expect(during.stars).toBeGreaterThan(0);
     expect(during.red).toBe(1);
@@ -390,7 +395,7 @@ test.describe("a level, as the visitor scrolls to it", () => {
 });
 
 test.describe("the gold line on phones and tablets", () => {
-  test.skip(({ isMobile }) => !isMobile, "From 1024px the line is static until 5c");
+  test.skip(({ isMobile }) => !isMobile, "From 1024px the line stays whole, and the scene panel's path draws instead (journey-desktop.spec.ts)");
 
   test(`draws itself with the scroll, to within ${SCRUB_TOLERANCE * 100}% at 25, 50 and 75%`, async ({ page }) => {
     await page.goto("/");
@@ -473,11 +478,17 @@ test("reduced motion switched on mid-visit leaves every level final", async ({ p
     const journey = document.getElementById(id)!;
     return {
       lines: [...journey.querySelectorAll<HTMLElement>(".journey-badge")].filter((badge) => badge.style.length > 0).length,
+      // Every badge icon, reached or waiting, gets its GSAP state when the level is set up.
+      icons: [...journey.querySelectorAll(".journey-badge")].filter((badge) => (badge.querySelector("svg")?.style.length ?? 0) > 0).length,
       stars: journey.querySelectorAll(".journey-burst").length,
       glide: journey.style.getPropertyValue("--bead-glide"),
+      // From 1024px: the pinned scene, and the rail's marks.
+      scene: journey.hasAttribute("data-scene"),
+      rail: journey.querySelectorAll(".journey-rail [aria-current], .journey-rail [data-passed]").length,
+      pinned: [...journey.querySelectorAll("*")].filter((element) => getComputedStyle(element).position === "sticky").length,
     };
   }, JOURNEY_ID);
-  expect(leftovers).toEqual({ lines: 0, stars: 0, glide: "" });
+  expect(leftovers).toEqual({ lines: 0, icons: 0, stars: 0, glide: "", scene: false, rail: 0, pinned: 0 });
 });
 
 test("solves every level for a visitor who jumps straight to it", async ({ page }) => {

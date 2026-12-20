@@ -1,21 +1,30 @@
 "use client";
 
 /**
- * The Journey's motion chunk (docs/PLAN.md, Phase 5b), loaded by JourneyLoader. It sets up the live
- * Journey on top of the server's final one, at every width, inside one gsap.matchMedia context:
- * reduced motion switching on, or the page going away, reverts it all to the server's final state
- * (and a change across 1024px sets it up again for the new layout). Desktop keeps its static
- * two-column layout until 5c; below 1024px the gold line draws itself as well.
- * Setup takes one task per level, so starting never blocks the page for long. It renders only the
- * polite live region that says which level was reached. If setting up throws, the Journey stays as
- * the server drew it (QuietBoundary, journey-static.ts) and the rest of the page is untouched.
+ * The Journey's motion chunk (docs/PLAN.md, Phases 5b and 5c), loaded by JourneyLoader. It sets up
+ * the live Journey on top of the server's final one, at every width, inside one gsap.matchMedia
+ * context: reduced motion switching on, or the page going away, reverts it all to the server's final
+ * state (and a change across 1024px sets it up again for the new layout). Below 1024px the gold line
+ * draws itself; from 1024px the levels scroll past the pinned sky and scene panel (desktop-scene.ts),
+ * which this chunk draws into the backdrop the server left empty.
+ * Setup takes one task for the scene and one per level, so starting never blocks the page for long.
+ * Besides the backdrop it renders only the polite live region that says which level was reached. If
+ * setting up throws, the Journey stays as the server drew it (QuietBoundary, journey-static.ts) and
+ * the rest of the page is untouched.
  */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { QuietBoundary } from "@/components/ui/QuietBoundary";
 import { JOURNEY_END_ID, JOURNEY_ID, reachedAnnouncement } from "@/content/journey";
+import type { Vehicle } from "@/content/levels";
+import { ROUTE, routeTable, type RouteTable } from "@/lib/journey/path";
 import { gsap, useGSAP } from "@/lib/motion/gsap";
 import { DURATION } from "@/lib/motion/tokens";
 import { keepJourneyStatic } from "../journey-static";
+import { addOrKeepStatic } from "./add-or-keep-static";
+import { setupScene } from "./desktop-scene";
+import { JourneyScene } from "./JourneyScene";
+import { JourneySky } from "./JourneySky";
 import { setupLevel, type LevelOptions } from "./level-effects";
 import { riseHeading } from "./reveal";
 
@@ -37,7 +46,7 @@ interface Announcement {
   readonly text: string;
 }
 
-function startLive(context: gsap.Context, phone: boolean, onReach: LevelOptions["onReach"]): () => void {
+function startLive(context: gsap.Context, phone: boolean, onReach: LevelOptions["onReach"], table: RouteTable): () => void {
   const journey = document.getElementById(JOURNEY_ID);
   if (!journey) return () => {};
   journey.style.setProperty(BEAD_GLIDE, `${DURATION.base}s`);
@@ -45,12 +54,16 @@ function startLive(context: gsap.Context, phone: boolean, onReach: LevelOptions[
   riseHeading(document.getElementById(JOURNEY_END_ID)?.querySelector("h2") ?? null);
 
   const levels = [...journey.querySelectorAll<HTMLElement>(".journey-level")];
+  // The desktop scene first, so the backdrop arms before the levels. Whatever cannot be set up
+  // leaves the Journey static (journey-static.ts), and the rest still goes live.
+  const scene = phone ? [] : [window.setTimeout(() => addOrKeepStatic(context, () => setupScene(journey, table)), 0)];
   const timers = levels.map((level, index) =>
     window.setTimeout(() => {
-      context.add(() => setupLevel(level, { number: index + 1, phone, onReach }));
+      addOrKeepStatic(context, () => setupLevel(level, { number: index + 1, phone, onReach }));
       if (index === levels.length - 1) journey.setAttribute(LIVE_ATTRIBUTE, "");
     }, 0),
   );
+  timers.unshift(...scene);
   return () => {
     for (const timer of timers) window.clearTimeout(timer);
     journey.style.removeProperty(BEAD_GLIDE);
@@ -58,7 +71,25 @@ function startLive(context: gsap.Context, phone: boolean, onReach: LevelOptions[
   };
 }
 
+/**
+ * The pinned sky and scene panel, drawn into the backdrop the server left empty (Journey.tsx): they
+ * only ever show while the scene runs, so they cost the page no HTML. Hidden below 1024px (globals.css).
+ */
+function Backdrop({ table }: { table: RouteTable }) {
+  const [backdrop] = useState(() => document.querySelector<HTMLElement>(".journey-backdrop"));
+  const [vehicles] = useState(() => [...document.querySelectorAll<HTMLElement>(".journey-level")].map((level) => level.dataset.vehicle as Vehicle));
+  if (!backdrop) return null;
+  return createPortal(
+    <>
+      <JourneySky />
+      <JourneyScene table={table} vehicles={vehicles} />
+    </>,
+    backdrop,
+  );
+}
+
 function LiveJourney() {
+  const [table] = useState(() => routeTable(ROUTE));
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const announced = useRef(new Set<number>());
   const pending = useRef(0);
@@ -81,7 +112,7 @@ function LiveJourney() {
     gsap.matchMedia().add(CONDITIONS, (context) => {
       const { phone, motion } = context.conditions ?? {};
       if (!motion) return;
-      const stop = startLive(context, Boolean(phone), onReach);
+      const stop = startLive(context, Boolean(phone), onReach, table);
       return () => {
         stop();
         // Reverted (reduced motion, or a change across 1024px): nothing still waiting is said.
@@ -90,7 +121,14 @@ function LiveJourney() {
     });
   });
 
-  return <p aria-live="polite" className="sr-only">{announcement ? <span key={announcement.level}>{announcement.text}</span> : null}</p>;
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">
+        {announcement ? <span key={announcement.level}>{announcement.text}</span> : null}
+      </p>
+      <Backdrop table={table} />
+    </>
+  );
 }
 
 export default function JourneyLive() {

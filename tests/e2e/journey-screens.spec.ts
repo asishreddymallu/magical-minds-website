@@ -1,5 +1,6 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { JOURNEY_END_ID, JOURNEY_ID, STARS_ID } from "../../src/content/journey";
+import { skyTone } from "../../src/content/levels";
 import { expect, test } from "./fixtures";
 import { waitForFonts, waitForReady } from "./helpers";
 import { LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToTopOf } from "./journey-helpers";
@@ -9,10 +10,13 @@ import { LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually, scrollToTopOf
  * scrolls to it (its top at the top of the screen), JourneyEnd, and where the night toggle lands.
  * With motion, with reduced motion and with JavaScript off, per viewport (project). Phase 5b adds the
  * live Journey: each level reached (at rest, its foot on the foot of the screen), on a 768px tablet
- * too, mid-steps on phones, and the end of the home page. Saved to screenshots/phase-<PHASE>/
- * (gitignored).
+ * too, mid-steps on phones, and the end of the home page. Phase 5c adds the pinned scene from 1024px:
+ * each level centred (its vehicle at its station), the night beat, and the progress rail focused.
+ * Saved to screenshots/phase-<PHASE>/ (gitignored).
  */
 const PHASE = process.env.PHASE ?? "5a";
+/** The first night level: the night beat comes just before it. */
+const NIGHT_AT = LEVELS.findIndex((level) => skyTone(level.sky) === "dark");
 const shot = (name: string, testInfo: TestInfo, setting: string) =>
   `screenshots/phase-${PHASE}/journey-${name}-${testInfo.project.name}-${setting}.png`;
 
@@ -122,6 +126,43 @@ test.describe("mid-steps on a phone", () => {
       await page.waitForTimeout(500);
       await page.screenshot({ path: shot(`mid-steps-${LEVELS.indexOf(level) + 1}-${level.slug}`, testInfo, "live") });
     }
+  });
+});
+
+test.describe("the pinned scene, from 1024px", () => {
+  test.skip(({ isMobile }) => isMobile, "From 1024px");
+
+  /** The scroll at which an element's middle is at the middle of the screen: where the scene puts a level's station. */
+  const centredY = (page: Page, selector: string) =>
+    page.evaluate((target) => {
+      const box = document.querySelector(target)!.getBoundingClientRect();
+      return Math.round(window.scrollY + box.top + box.height / 2 - window.innerHeight / 2);
+    }, selector);
+
+  test("screenshot each level centred, the night beat, and the rail focused", async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.goto("/");
+    await waitForReady(page);
+    await expect(page.locator(`#${JOURNEY_ID}[data-scene]`)).toBeAttached({ timeout: 10_000 });
+    for (const [index, level] of LEVELS.entries()) {
+      if (index === NIGHT_AT) {
+        await scrollGradually(page, await centredY(page, ".journey-beat"), 36);
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: shot("night-beat", testInfo, "live") });
+      }
+      await scrollGradually(page, await centredY(page, `#${level.slug}`), 36);
+      await settleReached(page, level.slug);
+      await page.screenshot({ path: shot(`centred-${index + 1}-${level.slug}`, testInfo, "live") });
+    }
+
+    // Riders' link, reached from the keyboard, beside Riders.
+    await scrollGradually(page, await centredY(page, `#${LEVELS[2].slug}`), 36);
+    await settleReached(page, LEVELS[2].slug);
+    await page.locator(".journey-rail a").nth(1).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".journey-rail a").nth(2)).toBeFocused();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: shot("rail-focused", testInfo, "live") });
   });
 });
 
