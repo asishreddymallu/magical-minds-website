@@ -12,7 +12,7 @@
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
 | 5 | The Journey | done (5a–5d) |
-| 6 | Other home sections | in progress: 6a done (2026-12-21, not committed); 6b and 6c pending |
+| 6 | Other home sections | in progress: 6a done (388c26c); 6b done (2026-12-21, not committed); 6c pending |
 | 7 | Inner pages | pending |
 | 8 | Book-a-demo form | pending |
 | 9 | Mobile, accessibility and performance | pending |
@@ -1433,6 +1433,127 @@ Fixed after the accessibility review (DESIGN.md's Accessibility list has a line 
 - Smaller: the testimonial scroller's focus ring is drawn inside (it is full width, so an outside ring was half off screen); the `:has()` pause has its own rule so an engine without `:has()` keeps the hover and focus pauses; `role="list"` on the sample's `ol` (Safari drops the role and the name once the bullets are removed); the cards and tiles keep a transparent outline that forced colours draw, and the testimonials' dimming and blur are off in forced colours; `scroll-padding-bottom: 5.5rem` so the floating WhatsApp button does not cover a control scrolled to the bottom edge.
 
 Left as they are: `isMonth` is used only by tests, and `Testimonial.date` and `GalleryPhoto.kind` are not read yet (6b and the real content will); the D17 budget (37.0 KB) is loose against 34.9 KB, which is fine to keep for 6b and 6c.
+
+### 6b as built (2026-12-21)
+
+The Flash Anzan game in "Why abacus", in a chunk of its own that loads after `load`. Not committed. What's built:
+- **Loading:** `JourneyLoader` has a second store and `import()`, for `@/components/home/live/HomeLive`. `lib/journey/load-trigger.ts` decides: `shouldLoadHomeLive = !loaderActive && (engaged || (pageLoaded && near))`. `near` latches once an IntersectionObserver with one screen of margin (`100% 0px`) sees any `[data-home-live]`; `engaged` latches on `focusin` or `pointerover` inside one, which loads it at once. It loads under reduced motion too (the game is needed), and never with JS off. On a phone at the top of the page the card is within a screen, so the chunk's request starts about 80–95 ms after `load`.
+- **`lib/flash`** (100% covered):
+  - `rounds.ts` holds D19's levels as data and draws a round (`flashNumbers(level, random)`: the level's digit range, never the same number twice running).
+  - `schedule.ts` is the timing. `onsetInterval = max(400, ceil(base × 1.75 if slower))`, so the floor holds whatever the settings say. `flashBeats` gives "Ready…" for 600 ms, each number for `round(75%)` of its interval then a blank, and the question after the last number's whole interval. `playBeats` times each beat from when the one before actually fired, so a late timer only ever lengthens a gap.
+  - `answer.ts` reads the total and writes numbers the en-IN way. It applies NFKC and drops spaces, en-IN or Western commas and invisible format characters. The native digits of India's scripts and Urdu read as digits. Anything else is "invalid", never "wrong".
+  - `keyboard.ts` works out how far to scroll the field above a phone's keyboard.
+- **The game** (`live/flash-game.ts`, 463 lines, no framework; `live/flash-game.css`, both in the chunk):
+  - *Settings:* "Speed" is a native radio group drawn as three pills: Warm-up "3 numbers", Quick "4 numbers", Lightning "5 big numbers". "Slower pace" is a checkbox with `role="switch"`, sharing the gallery's `.switch-input`; the screen-reader hint ("Using a screen reader? Turn on Slower pace to hear each number in time.") is its description. Then Start.
+  - *A round:*
+    - "Ready…" for 600 ms. Then each number in a white box (Outfit tabular, `min(clamp(5rem, 20vw, 9rem), 50cqi)`) for 75% of its interval, then a blank. Dots and "2 of 5" show the progress.
+    - Stop has focus, and Stop or Escape ends the round at once, back at Start.
+    - After the last number: "?" in the box, "Type your total" spoken, and the field takes focus (`inputmode="numeric"`, `enterkeyhint="done"`).
+    - An empty or non-number answer gets a gentle hint on a line kept for it ("Type your total first." or "Use digits only, like 26."), never a wrong. Nothing waits on a clock.
+  - *Right:* the result takes focus, so it is read: "Yes! 26. That's abacus thinking." The box decodes the total out of shuffling digits (the Journey's scramble) while a star burst (the Journey's, flown 2.2× as far) leaves it. The buttons are Next level and Play again; after Lightning, Play again and Change speed.
+  - *Wrong:* "So close: it was 26.", with the whole sum ("4 + 7 + 2 + 8 + 5 = 26") and the total in the box. The buttons are Try again and Next level; after Lightning, Try again and Change speed.
+  - *Screen readers:* the box is `aria-hidden`. One polite, atomic live region says "Get ready", each number, then "Type your total". Hints go to the field's description and to the live region.
+  - *Reduced motion* (read as each round starts): each number is added as a tile to a visible row at the same pace, and stays. No blanks, no scramble, no stars.
+  - *Nothing moves:*
+    - Every screen, and each row of a round, holds all its states in one grid cell. The states not in play are `inert` and `visibility: hidden`.
+    - `home-sections.css` keeps the stage at the game's height from the first paint (`@media (scripting: enabled)`, measured from 320 to 1920px).
+    - The game goes in only once `flash-game.css` applies. It looks for a `--flash-game` property on the stage every 50 ms for up to 10 s; if the property never comes, the sample stays and the reason is reported.
+    - A visitor whose focus is in the sample carries on at the picked speed.
+  - *Phone keyboard:* while the field has focus, a `visualViewport` resize scrolls the field above the keyboard, and the box too when there is room, clear of the sticky header.
+  - *Undo:* `setupFlashGame` returns a function that stops the beats, the scramble and the stars, removes the listeners and the game, and gives the sample back. `HomeLive` runs it in an effect, reports a setup that throws (`reportError`, and the sample stays), and sits in `QuietBoundary`.
+- **Copy:** `src/content/flash-game.ts`.
+- **DESIGN.md:** the "Forced colours and larger text" bullet now also covers:
+  - the Slower pace switch and the picked speed, with their focus ring in `CanvasText`;
+  - digits sized to their row (`cqi`);
+  - text fields that set no least width of their own;
+  - px gaps in a twelve-column section.
+
+  These record what 6b's fixes follow; no rule changed.
+- **Tests added:**
+  - *Unit, `lib/flash`:* the flash-rate test, 1,000 seeded rounds for each level and pace. Every onset is at least 400 ms after the last, no second holds more than 3, a blank follows every number, and each number shows for 75% of its interval. Also the rounds, the answers (en-IN commas, full-width and native digits) and the keyboard scroll.
+  - *Unit, `load-trigger` and `JourneyLoader`:* the second store.
+  - *Unit, `flash-game.test.tsx`:* 37 jsdom tests: the swap, the beats, focus, speech, the answers, Stop and Escape (a held Enter, an input method composing, during the scramble), reduced motion, the keyboard and the undo.
+  - *Unit, `HomeLive.test.tsx`:* StrictMode, a card it cannot set up, a page without one.
+  - *Playwright, `flash-game.spec.ts`* (22 tests per project):
+    - the flash rate timed by a MutationObserver for each level and the slower pace: onsets at least 400 ms apart, at most 3 in any second, a blank after every number;
+    - right and wrong answers, Next level, Try again, Stop and Escape, a held Enter;
+    - hints and no timer, speech, and axe before, during and after a round;
+    - CLS landing on `/#why-abacus`;
+    - the height kept from the first paint at 11 widths with the longest round;
+    - 200% text;
+    - no long task while a Lightning round plays at 4× CPU;
+    - the phone keyboard, forced colours, reduced motion, and no JS (also at 200% text).
+  - *Playwright, other specs:* `flash-game-screens.spec.ts` takes the screenshots, and `budgets.spec.ts` checks that the HomeLive chunk arrives after `load` within 10 KB.
+  - *Unit totals:* 104 files, 1,606 tests (6a: 98 and 1,459); `src/lib` still 100% (954/954 statements, 490/490 branches, 280/280 functions, 787/787 lines).
+  - *Gate* (lint, typecheck, unit tests with coverage, `build:published`, `build:e2e`, Playwright with 4 workers), run on the final tree: **855 passed, 132 skipped, 3 failed** (9.9 min). The 3 were one Journey test on each project, which found the Journey's chunk by a string the game's chunk now holds too (below). After that fix, `journey-live.spec.ts` and `journey-desktop.spec.ts` ran again on all three projects: **104 passed, 25 skipped, 0 failed**. The skips are the published-only describe and the per-project skips.
+
+**Measures** (the final build; hydration against the 5d build served beside it, the A/B method; 375px, returning visit, placeholder build):
+
+| Item | 6a | 6b | Budget |
+|---|---|---|---|
+| Home document, gz | 35,744 B (34.9 KB) | **35,812 B (34.97 KB)**, +68 B; 255,275 B raw | ≤ 37.0 KB (D17) |
+| **JS before `load`, gz** | 267,983 B (261.70 KB), 12 scripts | **268,365 B (262.08 KB)**, the same 12 scripts: +382 B, all in `JourneyLoader` (the second store, its trigger and the `import()`; `FlashGameShell` is a server component) | ≤ 262.1 KB: met, with 25 B to spare (D16's 262.6 not needed) |
+| CSS before `load`, gz | 13,954 B (63.9 KB raw) | 14,031 B (64,070 B raw), +77 B: the stage's height and the 200% and forced-colours fixes; 5d to 6b is +2,435 B | ≤ +4 KB over 5d for Phase 6 |
+| Elements at `load` | 1,221 | 1,223, +2; 5d to 6b is +244 | ≤ +300 over 5d |
+| `HomeLive` chunk, gz | (none) | **JS 5,365 B + CSS 1,261 B = 6,626 B (6.5 KB)**, 12.6 KB + 3.8 KB raw. Requested about 100 ms after `load`, with or without reduced motion | ≤ 10 KB, after `load` only |
+| Hydration at 4× CPU, against 5d (median of the long task before `data-hydrated`, runs interleaved) | +1 to +5 ms | **−2 and −1 ms** over two 30-round runs: 74 → 72 ms and 58 → 57 ms (the first run's machine was busier, for both builds alike). Pooled (56 and 55 samples; a load with no long task before hydration gives no sample): median 69 → 64 ms, mean 69.2 → 68.5 ms | ≤ +3 ms: met |
+| Long tasks while playing (Lightning, right answer, 4× CPU) | (none) | none over 50 ms (e2e, all three projects) | none |
+| CLS | under 0.01 | under 0.01 in e2e landing on `/` and on `/#why-abacus` (where the game swaps in at once); the stage keeps its height through the longest round at 11 widths | < 0.01 |
+
+Lighthouse mobile (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU), on the final build:
+- **Returning visit:** Performance 100, Accessibility 100, Best practices 96, LCP 0.90–0.91 s, TBT 12–39 ms, CLS 0. The 96 is as in 6a: WebGL "no context" errors in Chrome without a GPU, and no source maps in a production build.
+- **First visit:** Performance 100, Accessibility 97, Best practices 100, LCP 0.91–0.94 s, TBT 0–25 ms, CLS 0.0003–0.0007. The 97 is as in 6a: axe reads the hero sub-line partway through its word reveal.
+- **LCP element:** the hero H1 on both visits. Lighthouse 13 names it in `lcp-breakdown-insight`; checked in 3 more first-visit rounds and 1 returning round.
+- **Shifts:** every first-visit shift is the loader's percentage counter (`data-loader-count`), as before 6b. Two of them fell in one window in one round, hence 0.0007.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| `live/flash-game.ts` uses `addOrKeepStatic` | A setup that throws is caught and reported (`reportError`), and the sample stays; `QuietBoundary` takes render errors. No GSAP and no motion library in the chunk | `addOrKeepStatic` is the Journey's GSAP helper, and the game has no GSAP. Keeping motion/react out keeps the chunk near 6 KB |
+| Files: `FlashGameShell`, `HomeLive`, `flash-game.ts` | Also `live/flash-game.css` (the game's styles come with the chunk), the stage's height rule in `home-sections.css`, `lib/flash/keyboard.ts` and `src/content/flash-game.ts` | Only the height must be there before `load`; the rest waits for the chunk |
+| Wrong: "Try again" or "Next level" | After a right answer, Next level and Play again; after Lightning, Change speed takes Next level's place | There is no level after Lightning |
+| "Slower pace" offered in an sr-only hint | The hint is the switch's description, kept `hidden` so it is said once | The accessibility review: it belongs where the pace is chosen, and the sr-only copy was read a second time |
+| (not planned) | On narrow phones the two result buttons wrap one under the other: a pair with Change speed up to 375px, the others under 360px. The hint shares the answer's cell | Play again and Change speed need 292px side by side, and a 375px phone's card has 283px. With the hint in the answer's cell, the stacked buttons fit the height the answer takes |
+| `.strip-pause-input` (6a) | `.switch-input`, shared by "Pause photos" and "Slower pace" | One switch style |
+| (not planned) | From 1024px, Why abacus's column gap is 64px, not 4rem | At 200% text, eleven 128px gaps were wider than the screen: the card ended 435px past a 1024px screen (6a's layout, found by 6b's test) |
+| (not planned) | The sample's digits are capped at `18cqi` of their row | At 200% text on phones, the sample's 64px digits spilled out of 25px tiles (6a's sample; it is what a visitor without JS sees) |
+
+**Found while testing, and fixed**
+- *Reduced motion refused focus.* `globals.css` gives every element a 0.01 ms transition of everything under reduced motion, visibility included. A part coming out of `inert` stayed hidden for that instant, and `focus()` on it did nothing. In the game, nothing transitions then (a layered `!important`, which wins over the unlayered one).
+- *Narrow phones:* "Lightning" overflowed its pill at 360px and under (the pill font is clamped to `4.5vw`, and the pills auto-fit), Check wrapped under the field at 320px, and the stage's height formula was wrong under 414px. It was measured again from 320 to 1920px.
+- *Twice the text size* (the game's own test, after 6a's marker test failed on phone-375 with the game in):
+  - The field's own width (a text field's is set by its widest glyph) and the buttons' `nowrap` pushed the card past a phone's column. Fixed with `width: 0` on the field, buttons that wrap, and button padding capped at `6.25vw` (unchanged from 320px at 100%).
+  - The pace row now wraps.
+  - The reduced-motion tiles' gap and padding follow the box's width (`cqi`).
+  - The digit is capped at `50cqi` of its box.
+- *The Journey's chunk test saw a chunk a screen early* (the gate's 3 failures, one per project). `journey-live.spec.ts` and `journey-desktop.spec.ts` found the Journey's chunk by star-burst.ts's class, `journey-burst`. The game's chunk has that class too, and loads before the Journey is near. Both specs now look for `data-live`, the attribute JourneyLive.tsx sets, which only the Journey's chunk holds. The site itself was right: the Journey's chunk still loads only near the Journey.
+
+**Review notes** (two reviews of the finished 6b, a React/TypeScript one and an accessibility one; neither found a CRITICAL or HIGH issue)
+
+Fixed after the code review:
+- *A held Enter pressed the next button.* Enter on Start moves focus to Stop, and the key's repeats pressed Stop (Playwright showed the round ending at once). Repeated Enter keydowns on the game's buttons are now ignored; unit and e2e tests cover it.
+- *Escape during an input method's composition ended the round.* It is left to the composition now.
+- *Native digits were "invalid":* "२६" is 26 now, and a pasted zero-width space is dropped.
+- *Tests added:* `HomeLive` under StrictMode, Escape during the scramble (the frame and the stars stop), and the result buttons' guard before any result.
+
+Fixed after the accessibility review:
+- *Forced colours:* the picked speed and a switch that is on keep their own colours there (`forced-color-adjust: none`), so their focus rings stayed navy on a dark canvas. The rings are `CanvasText` now, and the gallery's Pause switch benefits too. An e2e test emulates forced colours: the picked speed, both rings, the dots and the box's edge.
+- *The slower pace's hint* moved to the switch (above).
+
+Left as they are, with the reason:
+- *The scramble changes digits every frame for up to 0.6 s* (WCAG 2.3.1). Only the digits' strokes change, an area far under the general flash threshold, and the plan asks for it (DESIGN.md §6, as in the Journey). It can be stepped at three changes a second if the academy prefers.
+- *Speech pacing at the default speeds.* "Stop, button" and "Get ready" share the 600 ms before the first number. The plan fixes "Ready…" at 600 ms, and the slower pace is offered right at the switch.
+- *The result's focus on iOS VoiceOver and TalkBack.* It is a focusable `div` with text; desktop readers read it. Check it on devices in Phase 9.
+- *Smaller points:*
+  - The same hint twice may not be spoken again.
+  - The swap happens even if the sample's total is open; the chunk normally lands about 0.1 s after `load`, before anyone could open it.
+  - Stop does not say "Round stopped"; focus landing on Start says it.
+  - Escape works only while focus is in the game.
+  - iOS opens the keyboard only on a tap: the field has focus, and one tap opens it.
+  - Under StrictMode in development, a visitor's focus in the sample is not carried into the game (dev only).
+
+**Left for Phase 9:** at 200% text on phones, the hero, the stats, the testimonials and JourneyEnd run past a 375px screen (Phase 4 to 6a layouts), and at 320px so do the sample's "Show the total" pill and the game's widest button.
 
 ## Phase 7: Inner pages (Medium)
 

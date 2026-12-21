@@ -15,7 +15,9 @@ const KB = 1024;
 /**
  * JS fetched before `load`. It measured 264.2 KB in 12 scripts before Phase 5 (310334b) and 261.3 KB
  * after 5a, which dropped SplitText (D9) and adds no client code. The budget is 5a's measurement plus
- * the 0.8 KB that 5b's JourneyLoader island may add; the Journey's motion loads after `load`.
+ * the 0.8 KB that 5b's JourneyLoader island may add; the Journey's motion loads after `load`. 6a
+ * measured 261.7 KB; 6b's second import in JourneyLoader (the home sections' chunk) 262.08 KB.
+ * Phase 6 may use up to 262.6 KB if it has to (D16), but keeps this target.
  */
 const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
 
@@ -36,6 +38,16 @@ const JOURNEY_MOTION_BUDGET = 15 * KB;
 
 /** The Stars finale's player (5d): a chunk of its own, asked for once Stars is within 2 screens. */
 const STARS_PLAYER_BUDGET = 4 * KB;
+
+/**
+ * The home sections' lazy chunk (docs/PLAN.md Phase 6; 6b: the Flash Anzan game), its script and its
+ * stylesheet together. JourneyLoader asks for it after `load`, once a [data-home-live] section is
+ * near, as "Why abacus" is from the top of a phone.
+ */
+const HOME_LIVE_BUDGET = 10 * KB;
+
+/** The files one `import()` asks for go out together: the chunk is what was requested within this of its script. */
+const SAME_IMPORT_MS = 20;
 
 /** `next start` leaves smaller responses uncompressed (the `compression` middleware's threshold). */
 const COMPRESSION_THRESHOLD = 1 * KB;
@@ -176,5 +188,33 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
     });
     expect(player.length, "Stars fetched no player of its own").toBeGreaterThan(0);
     expect(bytes, `the Stars player is ${kb(bytes)} gz`).toBeLessThanOrEqual(STARS_PLAYER_BUDGET);
+  });
+
+  test("the home sections' chunk arrives after load, within its own budget", async ({ page }, testInfo) => {
+    await page.goto("/", { waitUntil: "load" });
+    await expect(page.locator(".flash-stage[data-ready]"), "the game took the sample's place").toBeAttached({ timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
+    const afterLoad = await page.evaluate(() => {
+      const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+      return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+        .filter((entry) => /\.(js|css)$/.test(new URL(entry.name).pathname) && entry.startTime >= navigation.loadEventStart)
+        .map((entry) => ({ path: new URL(entry.name).pathname, encoded: entry.encodedBodySize, decoded: entry.decodedBodySize, start: entry.startTime }));
+    });
+    // Other scripts load after `load` too (motion's features): the chunk is the script that carries the game, and what came with it.
+    const scripts = afterLoad.filter(({ path }) => path.endsWith(".js"));
+    const bodies = await Promise.all(scripts.map(async ({ path }) => (await page.request.get(path)).text()));
+    const game = scripts.find((_, index) => bodies[index].includes("flash-answer-hint"));
+    if (!game) throw new Error(`No script after load carries the game: ${afterLoad.map(({ path }) => path).join(", ")}`);
+    const chunk = afterLoad.filter(({ start }) => Math.abs(start - game.start) <= SAME_IMPORT_MS);
+    const bytes = total(chunk);
+    testInfo.annotations.push({
+      type: "home sections' chunk",
+      description: `${kb(bytes)} gz in ${chunk.length} files: ${chunk
+        .map(({ path, encoded, decoded }) => `${path.split("/").pop()} ${kb(encoded)} (${kb(decoded)} raw)`)
+        .join(", ")}`,
+    });
+
+    expect(chunk.some(({ path }) => path.endsWith(".css")), "its stylesheet comes with it, after load, not in the page's head").toBe(true);
+    expect(bytes, `the home sections' chunk is ${kb(bytes)} gz`).toBeLessThanOrEqual(HOME_LIVE_BUDGET);
   });
 });

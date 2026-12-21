@@ -300,11 +300,16 @@ test.describe("what is real on the page", () => {
         await page.goto("/");
         await waitForFonts(page);
         const numbers = WHY_ABACUS.sample.numbers;
+        const sum = String(numbers.reduce((total, number) => total + number, 0));
         await expect(page.locator("#why-abacus .sample-number")).toHaveText(numbers.map(String));
         const total = page.locator("#why-abacus .sample-total");
         await expect(total).toBeHidden();
+        await expect(total, "the total is real maths").toHaveText(sum);
+        // With JavaScript the Flash Anzan game takes the sample's place once the page has loaded
+        // (flash-game.spec.ts), so the disclosure is opened without it.
+        if (javaScriptEnabled) return;
         await page.locator("#why-abacus summary").click();
-        await expect(total).toHaveText(String(numbers.reduce((sum, number) => sum + number, 0)));
+        await expect(total).toBeVisible();
       });
 
       test("shows every stat as a final figure with its month", async ({ page }) => {

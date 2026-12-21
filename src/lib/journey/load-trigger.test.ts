@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isJourneyHash, shouldLoadJourney, type JourneyLoadSignals } from "./load-trigger";
+import {
+  isJourneyHash,
+  shouldLoadHomeLive,
+  shouldLoadJourney,
+  type HomeLiveLoadSignals,
+  type JourneyLoadSignals,
+} from "./load-trigger";
 
 const NORMAL: JourneyLoadSignals = {
   reducedMotion: false,
@@ -23,6 +29,22 @@ describe("shouldLoadJourney", () => {
     ["never with reduced motion, even on a landing inside the Journey", { reducedMotion: true, landedInJourney: true }, false],
   ])("%s", (_name, signals, expected) => {
     expect(shouldLoadJourney({ ...NORMAL, ...signals })).toBe(expected);
+  });
+});
+
+describe("shouldLoadHomeLive", () => {
+  const NEAR_AFTER_LOAD: HomeLiveLoadSignals = { loaderActive: false, pageLoaded: true, near: true, engaged: false };
+
+  it.each<[string, Partial<HomeLiveLoadSignals>, boolean]>([
+    ["after load, with a section within a screen", {}, true],
+    ["not before load on a normal landing", { pageLoaded: false }, false],
+    ["not while every section is further than a screen away", { near: false }, false],
+    ["at once on focus or a pointer inside a section, before load", { engaged: true, pageLoaded: false, near: false }, true],
+    ["at once on focus or a pointer inside a section, after load", { engaged: true, near: false }, true],
+    ["never behind the first-visit loader", { loaderActive: true }, false],
+    ["never behind the loader, even with focus inside a section", { loaderActive: true, engaged: true }, false],
+  ])("%s", (_name, signals, expected) => {
+    expect(shouldLoadHomeLive({ ...NEAR_AFTER_LOAD, ...signals })).toBe(expected);
   });
 });
 

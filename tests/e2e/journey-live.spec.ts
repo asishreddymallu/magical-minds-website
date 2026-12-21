@@ -15,8 +15,11 @@ import { answerOnRods, LEVELS, LEVELS_WITH_ABACUS, restScrollY, scrollGradually,
 
 /** #journey carries it once every level is set up (JourneyLive.tsx). */
 const LIVE = `#${JOURNEY_ID}[data-live]`;
-/** A string only the motion chunk contains (star-burst.ts). */
-const CHUNK_SIGNATURE = "journey-burst";
+/**
+ * A string only the motion chunk contains: the attribute JourneyLive.tsx sets. (star-burst.ts's class
+ * is not one: the home sections' chunk has it too, for the flash game's stars.)
+ */
+const CHUNK_SIGNATURE = "data-live";
 /** The longest a level's flourishes take (the spring settles in about 0.65s, the burst in under 1s). */
 const SETTLE_MS = 1200;
 /** Announcements wait this long after a level is reached (JourneyLive.tsx), plus a margin. */

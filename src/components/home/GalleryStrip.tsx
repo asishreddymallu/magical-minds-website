@@ -61,7 +61,7 @@ export function GalleryStrip({ content, mode }: GalleryStripProps) {
           {GALLERY_SECTION.heading}
         </SectionHeading>
         <label className="strip-pause">
-          <input type="checkbox" role="switch" className="strip-pause-input" />
+          <input type="checkbox" role="switch" className="switch-input" />
           {GALLERY_SECTION.pauseLabel}
         </label>
       </Container>

@@ -7,9 +7,10 @@ import { scrollToTopOf } from "./journey-helpers";
 /**
  * Review screenshots of the home page's other sections (docs/PLAN.md, Phase 6a): each section at the
  * top of the screen, with motion, with reduced motion and with JavaScript off, per viewport
- * (project). Why abacus is also photographed with its total shown, and the testimonials row moved
- * along by keyboard. Saved to screenshots/phase-<PHASE>/ (gitignored). Meant for the placeholder
- * build, where every section is there.
+ * (project). Why abacus's sample round is also photographed with its total shown (without JavaScript:
+ * with it, the Flash Anzan game takes the sample's place, flash-game-screens.spec.ts), and the
+ * testimonials row moved along by keyboard. Saved to screenshots/phase-<PHASE>/ (gitignored). Meant
+ * for the placeholder build, where every section is there.
  */
 const PHASE = process.env.PHASE ?? "6a";
 const SECTIONS = ["why-abacus", "stats", "gallery-strip", "testimonials", JOURNEY_END_ID];
@@ -27,11 +28,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await page.waitForTimeout(900);
       await page.screenshot({ path: shot(id, testInfo, reducedMotion) });
     }
-
-    await scrollToTopOf(page, "why-abacus");
-    await page.locator("#why-abacus summary").click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: shot("why-abacus-total", testInfo, reducedMotion) });
 
     await scrollToTopOf(page, "testimonials");
     await page.getByRole("group", { name: "Parent testimonials" }).focus();
@@ -55,5 +51,11 @@ test.describe("with JavaScript turned off", () => {
       await page.screenshot({ path: shot(id, testInfo, "no-js") });
     }
     await expect(page.locator("[data-placeholder-badge]").first()).toBeVisible();
+
+    // The sample round's total: with JavaScript the Flash Anzan game has taken the sample's place.
+    await page.evaluate(() => document.getElementById("why-abacus")!.scrollIntoView());
+    await page.locator("#why-abacus summary").click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: shot("why-abacus-total", testInfo, "no-js") });
   });
 });

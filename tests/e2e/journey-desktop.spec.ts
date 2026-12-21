@@ -15,8 +15,11 @@ import { LEVELS, navbarBottom, scrollGradually, scrollNearJourney, scrollToY, st
 
 /** #journey carries it while the desktop scene runs (desktop-scene.ts). */
 const SCENE = `#${JOURNEY_ID}[data-scene]`;
-/** A string only the motion chunk contains (star-burst.ts). */
-const CHUNK_SIGNATURE = "journey-burst";
+/**
+ * A string only the motion chunk contains: the attribute JourneyLive.tsx sets. (star-burst.ts's class
+ * is not one: the home sections' chunk has it too, for the flash game's stars.)
+ */
+const CHUNK_SIGNATURE = "data-live";
 const SCRIPTS = /\/_next\/static\/.*\.js$/;
 
 /** WCAG AA: body text, and large text (24px, or 18.66px bold). */

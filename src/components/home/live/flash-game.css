@@ -1,0 +1,312 @@
+/*
+ * The Flash Anzan game (docs/PLAN.md Phase 6, 6b). It comes with the HomeLive chunk, after `load`,
+ * so none of it holds up the first paint: home-sections.css only keeps the stage as tall as the
+ * game. flash-game.ts swaps the game in once these rules apply (`--flash-game` on the stage).
+ */
+@layer components {
+  .flash-stage {
+    --flash-game: 1;
+    display: grid;
+  }
+
+  /*
+   * The sample and the game share the stage's one cell; inside the game, so do the two screens, and
+   * the parts of each row of a round. The tallest sets the height, and the rest wait, inert and hidden.
+   */
+  .flash-stage > *,
+  .flash-game > *,
+  .flash-row > *,
+  .flash-display > * {
+    grid-area: 1 / 1;
+  }
+
+  .flash-stage[data-ready] > .flash-sample,
+  .flash-game [inert] {
+    visibility: hidden;
+  }
+
+  /*
+   * Reduced motion gives every element a 0.01ms transition of everything (globals.css), visibility
+   * included: a part coming out of [inert] would still be hidden for that instant, and refuse the
+   * focus the game gives it. In the game, nothing transitions then. (A layered !important wins over
+   * the unlayered one.)
+   */
+  @media (prefers-reduced-motion: reduce) {
+    .flash-game,
+    .flash-game * {
+      transition-duration: 0s !important;
+    }
+  }
+
+  .flash-game,
+  .flash-row {
+    display: grid;
+  }
+
+  .flash-settings,
+  .flash-round {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+  }
+
+  /*
+   * Its own buttons are padded a little less than Button's, so two fit side by side on a phone. The
+   * vw cap changes nothing from 320px at the usual text size (6.25vw is 20px there); at twice the
+   * size it keeps "Change speed" inside a phone's column.
+   */
+  .flash-game button {
+    justify-self: start;
+    padding-inline: min(1.25rem, 6.25vw);
+  }
+
+  /* ---- Choosing a speed ---- */
+
+  .flash-levels {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .flash-legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+    color: var(--color-navy-800);
+    font-weight: 700;
+  }
+
+  /* Three in a row from 320px; at twice the text size they take two rows, or three, rather than spill. */
+  .flash-level-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4em), 1fr));
+    gap: 0.375rem;
+  }
+
+  /* A speed: the whole pill is its radio's label, so a tap anywhere on it picks it. */
+  .flash-level {
+    position: relative;
+    display: grid;
+    align-content: center;
+    min-height: 3.75rem;
+    padding-block: 0.5rem;
+    border: 2px solid var(--color-navy-800);
+    border-radius: 1rem;
+    background-color: var(--color-white);
+    color: var(--color-navy-800);
+    cursor: pointer;
+    line-height: 1.25;
+    text-align: center;
+    transition-property: color, background-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out-expo);
+
+    &:has(:checked) {
+      background-color: var(--color-navy-800);
+      color: var(--color-white);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--color-navy-500);
+      outline-offset: 3px;
+    }
+
+    /*
+     * Forced colours replace background colours, so the picked speed is drawn in system colours. Kept
+     * from them, its focus ring would stay navy: it is named too.
+     */
+    @media (forced-colors: active) {
+      &:has(:checked) {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background-color: Highlight;
+        color: HighlightText;
+      }
+
+      &:has(:focus-visible) {
+        outline-color: CanvasText;
+      }
+    }
+  }
+
+  /* The radio itself: unseen but over the whole pill, so it keeps its keyboard and screen-reader ways. */
+  .flash-level-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* A little smaller on the narrowest phones, so "Lightning" stays inside its pill at 320px. */
+  .flash-level-name {
+    font-size: clamp(0.875rem, 4.5vw, 1em);
+    font-weight: 800;
+  }
+
+  .flash-level-detail {
+    font-size: var(--text-small);
+  }
+
+  /* At twice the text size on a phone, the words go under the switch rather than push the card wider. */
+  .flash-pace {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-self: start;
+    gap: 0.75rem;
+    min-height: 48px;
+    color: var(--color-navy-800);
+    cursor: pointer;
+    font-weight: 700;
+  }
+
+  /* ---- A round ---- */
+
+  /* The number box: white, and only ever its digits change (no full-area colour change). */
+  .flash-display {
+    position: relative;
+    container-type: inline-size;
+    display: grid;
+    place-items: center;
+    min-height: calc(clamp(5rem, 20vw, 9rem) * 1.2 + 1.5rem);
+    border-radius: 1rem;
+    background-color: var(--color-white);
+    box-shadow: 0 8px 24px -12px rgb(10 15 106 / 0.35);
+    /* Invisible normally; forced colours draw it, so the box keeps its edge. */
+    outline: 2px solid transparent;
+    color: var(--color-navy-800);
+  }
+
+  /* Never wider than the box: only at twice the text size does a three-digit total need the cap. */
+  .flash-digit {
+    font-size: min(clamp(5rem, 20vw, 9rem), 50cqi);
+    line-height: 1.2;
+
+    &[data-word] {
+      font-size: var(--text-h3);
+    }
+  }
+
+  /*
+   * Reduced motion: the numbers pile up, a tile each, in a row laid out for the whole round. The
+   * digits are sized to the row, and the gaps and padding to the display (its cqi), so two digits
+   * fit a tile from 320px up, at twice the text size as well.
+   */
+  .flash-pile {
+    container-type: inline-size;
+    grid-template-columns: repeat(var(--flash-count, 5), minmax(0, 4.5rem));
+    justify-content: center;
+    gap: min(0.5rem, 3.7cqi);
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: min(0.75rem, 5.5cqi);
+
+    & .sample-number {
+      background-color: var(--color-ivory-deep);
+      box-shadow: none;
+      font-size: min(2.5rem, 11cqi);
+    }
+  }
+
+  .flash-row {
+    align-items: start;
+  }
+
+  .flash-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--color-navy-800);
+    font-weight: 700;
+  }
+
+  .flash-dots {
+    display: inline-flex;
+    gap: 0.375rem;
+
+    & i {
+      width: 0.75rem;
+      height: 0.75rem;
+      border: 2px solid;
+      border-radius: 50%;
+    }
+
+    & i[data-on] {
+      background-color: currentColor;
+    }
+
+    @media (forced-colors: active) {
+      & i {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+      }
+
+      & i[data-on] {
+        background-color: CanvasText;
+      }
+    }
+  }
+
+  .flash-label {
+    justify-self: start;
+    color: var(--color-navy-800);
+    font-weight: 700;
+  }
+
+  /* Focused when it comes, so it is read out. Not a control, so it shows no ring. */
+  .flash-result:focus {
+    outline: none;
+  }
+
+  .flash-message {
+    color: var(--color-navy-800);
+    font-size: var(--text-body-lg);
+    font-weight: 800;
+    line-height: 1.4;
+  }
+
+  /* On narrow phones the two result buttons stack: as tall as the answer and its hint line. */
+  .flash-answer,
+  .flash-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /*
+   * Up to 9rem, narrower on a 320px phone, so Check stays beside it. `width: 0` so its own width
+   * (a text field's, from its widest glyph) never sets the card's least width: at twice the text
+   * size that pushed the card past its column.
+   */
+  .flash-input {
+    flex: 1 1 7rem;
+    width: 0;
+    min-width: 0;
+    max-width: 9rem;
+    min-height: 3.25rem;
+    padding-inline: 1.25rem;
+    border: 2px solid var(--color-navy-800);
+    border-radius: 9999px;
+    background-color: var(--color-white);
+    color: var(--color-navy-800);
+    /* 1.25rem: never under 16px, so phones do not zoom into the field. */
+    font-size: 1.25rem;
+  }
+
+  @media (width >= 48rem) {
+    .flash-input {
+      min-height: 3rem;
+    }
+  }
+
+  /* A line of its own under the field, always there, so a hint moves nothing. */
+  .flash-hint {
+    flex-basis: 100%;
+    min-height: 1.5rem;
+    color: var(--color-navy-800);
+    font-size: var(--text-small);
+  }
+}
