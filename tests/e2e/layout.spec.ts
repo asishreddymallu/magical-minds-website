@@ -896,6 +896,10 @@ test.describe("navigation", () => {
         const transition = start(...args);
         void transition.ready.then(() => {
           for (const animation of document.getAnimations()) {
+            // The transition's own animations run on the document's clock. A scroll-driven one (a section
+            // heading's rise, the marker's line: an inner page has both) has a view timeline, and Chrome
+            // throws when its currentTime is set: that would stop the flag below being set.
+            if (animation.timeline !== document.timeline) continue;
             animation.pause();
             animation.currentTime = 3;
           }

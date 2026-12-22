@@ -32,13 +32,16 @@ const CONTACT_STAND_INS = ["+91 00000 00000", "+910000000000", "wa.me/9100000000
 
 /**
  * What the build serves for each page, and something each real page holds, so an empty or wrong folder
- * cannot pass for a clean one. `name` is the file name under .next/server/app.
+ * cannot pass for a clean one. `name` is the file name under .next/server/app. The pages with confirmed
+ * content (7b) prove it with a section that is real in production: a build that lost it, or one of an
+ * older page, would otherwise pass for lack of anything to read. The page's own `data-page` comes
+ * with it: a level's id (`racers`) is on the home page too.
  */
 const PAGES = [
   { name: "index", proof: 'id="journey-end"' },
-  { name: "about", proof: 'data-page="about"' },
-  { name: "programs", proof: 'data-page="programs"' },
-  { name: "competitions", proof: 'data-page="competitions"' },
+  { name: "about", proof: ['data-page="about"', 'id="classes"'] },
+  { name: "programs", proof: ['data-page="programs"', 'id="racers"'] },
+  { name: "competitions", proof: ['data-page="competitions"', 'id="how-it-works"'] },
   { name: "gallery", proof: 'data-page="gallery"' },
   { name: "faq", proof: 'data-page="faq"' },
   { name: "contact", proof: 'data-page="contact"' },
@@ -61,9 +64,10 @@ function filesUnder(dir, keep = () => true) {
   });
 }
 
-/** Fails unless `file` exists and holds `proof`. */
+/** Fails unless `file` exists and holds `proof`: a string, or several that must all be there. */
 function requireProof(file, proof, what) {
-  if (!existsSync(file) || !readFileSync(file, "utf8").includes(proof)) {
+  const proofs = Array.isArray(proof) ? proof : [proof];
+  if (!existsSync(file) || !proofs.every((text) => readFileSync(file, "utf8").includes(text))) {
     throw new Error(`${relative(ROOT, file)} is missing or is not ${what}: this check would prove nothing.`);
   }
 }

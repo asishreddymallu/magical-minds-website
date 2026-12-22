@@ -12,7 +12,7 @@ import { scrollPastHero, waitForReady } from "./helpers";
  * honest stub on the pages that are waiting. Run by hand against a production build, as 6a's
  * published check is:
  *
- *   E2E_CONTENT=published E2E_BASE_URL=http://localhost:3102 PHASE=7a npx playwright test tests/e2e/published-pages.spec.ts
+ *   E2E_CONTENT=published E2E_BASE_URL=http://localhost:3102 PHASE=7b npx playwright test tests/e2e/published-pages.spec.ts
  *
  * The screenshots it takes are the review's production renders.
  */
@@ -115,9 +115,53 @@ test.describe("production, before the academy's content arrives", () => {
       }
       await expectNoStandIns(page);
       expect(await seriousAxeFindings(page)).toEqual([]);
+      // Headings below the first screen rise as they are scrolled to, so a full-page picture would leave
+      // them out: the review's render is taken with reduced motion, as screens.spec.ts does for both.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.screenshot({ path: shot(key, testInfo.project.name), fullPage: true });
     });
   }
+
+  /**
+   * About, Programs and Competitions (7b) keep what the academy has confirmed and drop the rest: no
+   * Latha's story, week strip or approach; no level details; no age cut-offs, winners or next date. Each
+   * is still a real, indexed page with its one marker.
+   */
+  const CONFIRMED_SECTIONS = {
+    about: { path: "/about", headings: ["Online, twice a week"], absent: [".week", "#latha", "#approach", ".about-portrait"] },
+    programs: {
+      path: "/programs",
+      headings: ["One level at a time, to the stars", "The same way at every level"],
+      absent: [".program-facts", ".program-skills", ".program-row [data-placeholder-badge]"],
+    },
+    competitions: {
+      path: "/competitions",
+      headings: ["From registration to exam day", "Senior and Junior"],
+      absent: [".cat", ".ledger", "#winners", "#next"],
+    },
+  } as const;
+
+  for (const [key, { path, headings, absent }] of Object.entries(CONFIRMED_SECTIONS)) {
+    test(`${path} keeps its confirmed sections alone: ${headings.length} h2, one marker, none of the gated ones, still indexable`, async ({ page }) => {
+      await page.goto(path);
+      await waitForReady(page);
+      const main = page.locator(`main[data-page="${key}"]`);
+
+      expect(await main.locator("h2").evaluateAll((all) => all.map((h2) => h2.textContent?.trim()))).toEqual(headings);
+      await expect(main.locator(".marker")).toHaveCount(1);
+      for (const selector of absent) await expect(page.locator(selector), selector).toHaveCount(0);
+      await expect(page.locator('head meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    });
+  }
+
+  test("Programs still draws the eight levels, each with its sum, and links to each from its index", async ({ page }) => {
+    await page.goto("/programs");
+    await waitForReady(page);
+
+    await expect(page.locator(".program-row")).toHaveCount(8);
+    await expect(page.locator(".program-row [data-answer]")).toHaveCount(8);
+    await expect(page.getByRole("navigation", { name: "Jump to a level" }).getByRole("link")).toHaveCount(8);
+  });
 
   test("the 404 offers only real pages, and no WhatsApp link", async ({ page }) => {
     const response = await page.goto("/no-such-page");

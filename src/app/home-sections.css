@@ -108,6 +108,9 @@
     font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.08em;
+    /* Text enlarged to 200% can make the word wider than a narrow column: it breaks rather than run off. */
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   /* ---- Why abacus: a flash card ---- */

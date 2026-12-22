@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it } from "vitest";
 const SCRIPT = join(process.cwd(), "scripts", "check-published-build.mjs");
 const CLEAN_HOME = '<main><section id="hero"></section><section id="journey-end"></section></main>';
 const INNER_PAGES = ["about", "programs", "competitions", "gallery", "faq", "contact"];
+/** A section each page with confirmed words holds in production (the scan's proof of the page, 7b). */
+const REAL_SECTION: Record<string, string> = { about: 'id="classes"', programs: 'id="racers"', competitions: 'id="how-it-works"' };
 
 /** What a clean build serves: every page with the text that proves it is that page, and the crawl files. */
 const CLEAN_FILES: Record<string, string> = {
   "server/app/index.html": CLEAN_HOME,
-  ...Object.fromEntries(INNER_PAGES.map((page) => [`server/app/${page}.html`, `<main data-page="${page}"></main>`])),
+  ...Object.fromEntries(INNER_PAGES.map((page) => [`server/app/${page}.html`, `<main data-page="${page}" ${REAL_SECTION[page] ?? ""}></main>`])),
   "server/app/_not-found.html": "<h1>Oops! We can't find that page.</h1>",
   "server/app/robots.txt.body": "User-Agent: *\nDisallow: /\n",
   "server/app/sitemap.xml.body": '<?xml version="1.0"?><urlset></urlset>',
@@ -72,7 +74,7 @@ describe("scripts/check-published-build.mjs (the production half of the trust ru
   it.each([
     ["the stand-in phone number", "server/app/contact.html", '<main data-page="contact"><a href="tel:+910000000000">+91 00000 00000</a></main>'],
     ["the stand-in WhatsApp link", "server/app/index.rsc", '1:"https://wa.me/910000000000?text=Hi"'],
-    ["the stand-in email address", "server/app/about.html", '<main data-page="about"><a href="mailto:hello@example.com">x</a></main>'],
+    ["the stand-in email address", "server/app/about.html", '<main data-page="about" id="classes"><a href="mailto:hello@example.com">x</a></main>'],
     ["a stand-in channel in the sitemap", "server/app/sitemap.xml.body", "<urlset><url><loc>https://example.com/</loc></url></urlset>"],
   ])("fails the launch check when %s ships (D25), and names the file", (_what, file, text) => {
     const result = check(cleanWith({ [file]: text }));
@@ -95,6 +97,9 @@ describe("scripts/check-published-build.mjs (the production half of the trust ru
   it.each([
     ["the home page", "server/app/index.html", "<main>another page</main>", "the index page"],
     ["an inner page", "server/app/programs.html", "<main>another page</main>", "the programs page"],
+    // A level's id is on the home page too: the page's own `data-page` must come with the real section.
+    ["an inner page that is the home page's Journey", "server/app/programs.html", '<main><section id="racers"></section></main>', "the programs page"],
+    ["an inner page without its real section", "server/app/about.html", '<main data-page="about"></main>', "the about page"],
     ["the 404", "server/app/_not-found.html", "<main></main>", "the _not-found page"],
     ["robots.txt", "server/app/robots.txt.body", "", "robots.txt"],
     ["the sitemap", "server/app/sitemap.xml.body", "nothing", "sitemap.xml"],

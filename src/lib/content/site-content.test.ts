@@ -18,14 +18,31 @@ afterEach(() => {
   flag.show = false;
 });
 
+describe("modeOf", () => {
+  it("leaves a gated section out of production until it is published with no stand-in, and shows it where placeholders show", async () => {
+    const production = await load(false);
+    expect(production.modeOf(false, [{ placeholder: true }])).toBe("hidden");
+    expect(production.modeOf(true, [{ placeholder: true }])).toBe("hidden");
+    expect(production.modeOf(true, [{}])).toBe("published");
+    expect(production.modeOf(true, [])).toBe("hidden");
+
+    const gate = await load(true);
+    expect(gate.modeOf(false, [{ placeholder: true }])).toBe("placeholder");
+    expect(gate.modeOf(true, [{}])).toBe("published");
+  });
+});
+
 describe("site content gates, in production (no placeholders)", () => {
   it("rates each page from what is published: the gallery and the FAQ are stubs until their content arrives", async () => {
     const { PAGE_STATUS } = await load(false);
 
     expect(PAGE_STATUS.gallery).toBe("stub");
     expect(PAGE_STATUS.faq).toBe("stub");
-    expect(PAGE_STATUS.about).not.toBe("stub");
     expect(PAGE_STATUS.contact).not.toBe("stub");
+    // About, Programs and Competitions state confirmed facts, with gated sections still waiting: indexed and linked, but not yet full.
+    expect(PAGE_STATUS.about).toBe("partial");
+    expect(PAGE_STATUS.programs).toBe("partial");
+    expect(PAGE_STATUS.competitions).toBe("partial");
   });
 
   it("links neither stub from the nav or the footer (D24)", async () => {

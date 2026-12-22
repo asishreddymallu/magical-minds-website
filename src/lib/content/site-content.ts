@@ -6,6 +6,7 @@ import { SHOW_PLACEHOLDER_CONTENT } from "@/lib/env/placeholder-content";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { gateContact, type PublicContact } from "./contact-gate";
 import { linkedOnly, pageStatus, type PageStatus } from "./page-status";
+import { sectionMode, type GatedEntry, type SectionMode } from "./publish";
 
 /**
  * The site-wide content gates, applied for this build (docs/PLAN.md, Phase 7, D24 and D25): each
@@ -26,6 +27,11 @@ export const NAV = linkedOnly(NAV_LINKS, STATUS_BY_PATH, SHOW_PLACEHOLDER_CONTEN
 export const FOOTER_NAV = linkedOnly(FOOTER_LINKS, STATUS_BY_PATH, SHOW_PLACEHOLDER_CONTENT);
 
 export const PUBLIC_CONTACT: PublicContact = gateContact(CONTACT_DETAILS, WHATSAPP_MESSAGE, SHOW_PLACEHOLDER_CONTENT);
+
+/** How a gated section of an inner page renders in this build (publish.ts), from its content file's flag and entries. */
+export function modeOf(published: boolean, entries: readonly GatedEntry[]): SectionMode {
+  return sectionMode(published, SHOW_PLACEHOLDER_CONTENT, entries);
+}
 
 /** Whether a page shows its stub (D24): nothing on it is published, and this build shows no placeholders. */
 export function showsStub(key: PageKey): boolean {

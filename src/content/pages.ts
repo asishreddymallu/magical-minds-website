@@ -10,6 +10,9 @@
  * section until the academy supplies it.
  */
 import type { PageContent } from "@/lib/content/page-status";
+import { APPROACH, SCHEDULE, STORY, storyEntries } from "./about";
+import { CATEGORY_AGES, NEXT_COMPETITION, NEXT_COMPETITION_ENTRIES, WINNERS } from "./competitions";
+import { PROGRAMS } from "./programs";
 import { CONTACT_DETAILS } from "./site";
 import { GALLERY } from "./gallery";
 import { STATS } from "./stats";
@@ -61,7 +64,7 @@ export const PAGES = {
     eyebrow: "About us",
     headline: "Every class, taught by Latha",
     intro: "Magical Minds is run by Latha, and she teaches every class herself: online, twice a week, in numbered batches.",
-    content: { confirmed: true, sections: [] },
+    content: { confirmed: true, sections: [gated(STORY.published, storyEntries(STORY)), gated(SCHEDULE.published, SCHEDULE.days), gated(APPROACH.published, APPROACH.points)] },
   },
   programs: {
     path: "/programs",
@@ -72,18 +75,26 @@ export const PAGES = {
     headline: "Eight levels, from Starters to Stars",
     intro:
       "Your child moves up one level at a time: Starters, Movers, Riders, Racers, Flyers, Endeavours, Achievers and Stars. Classes are online, twice a week.",
-    content: { confirmed: true, sections: [] },
+    content: { confirmed: true, sections: [gated(PROGRAMS.published, PROGRAMS.levels)] },
   },
   competitions: {
     path: "/competitions",
     title: "Competitions",
     description:
-      "The academy's own abacus competitions, held across every batch in Senior and Junior categories, with practice papers and extra classes.",
+      "The academy's own abacus competitions, held across our batches in Senior and Junior categories, with practice papers and extra classes.",
     eyebrow: "Competitions",
-    headline: "Our own competitions, across every batch",
+    headline: "Our own competitions, across our batches",
     intro:
-      "Students from every batch compete in Senior and Junior categories. Registered students get practice papers and extra classes, and the exam itself is held offline.",
-    content: { confirmed: true, sections: [] },
+      "Students from across our batches compete in Senior and Junior categories. Registered students get practice papers and extra classes, and the exam itself is held offline.",
+    content: {
+      confirmed: true,
+      sections: [
+        gated(CATEGORY_AGES.published, CATEGORY_AGES.categories),
+        gated(WINNERS.published, WINNERS.items),
+        // The next competition is optional: until a date is set there is no section to wait for.
+        ...(NEXT_COMPETITION_ENTRIES.length > 0 ? [gated(NEXT_COMPETITION.published, NEXT_COMPETITION_ENTRIES)] : []),
+      ],
+    },
   },
   gallery: {
     path: "/gallery",

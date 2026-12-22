@@ -13,7 +13,7 @@
 | 4 | Home hero and 3D abacus | done |
 | 5 | The Journey | done (5a–5d) |
 | 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
-| 7 | Inner pages | in progress: planned 2026-12-22; 7a built 2026-12-22, not committed |
+| 7 | Inner pages | in progress: planned 2026-12-22; 7a 231488c; 7b built 2026-12-23, not committed |
 | 8 | Book-a-demo form | pending |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
@@ -1692,7 +1692,7 @@ These continue the numbering after Phase 6's D13–D22.
 
 - **`/about`:** intro, H1 "Every class, taught by Latha" and a line on the online batches → Latha's story (gated: portrait 5 columns, story 7) → how classes run (confirmed: a drawn week strip with two class days marked, the exact days gated; the numbered batches and the one teacher in prose, not cards) → our approach (gated, in the academy's words) → CTA.
 - **`/programs`:** intro → a level index (the eight badges as in-page links; a scroll-snap row on phones) → eight level rows in their Journey skies, ivory to navy-950, still (badge, "Level N", name, scene art, the sample sum beside a server `LevelAbacus` at its answer, "a sum like this"; gated per level: skills, age guidance, duration) → class format, short → CTA.
-- **`/competitions`:** intro, "Our own competitions, across every batch" → how it works (confirmed: register → practice papers → extra classes → exam day, offline; four stops on a short golden path) → Senior and Junior (named; age cut-offs gated) → past winners (gated: a ledger by year, then category, under gold rules) → next competition (gated, optional) → CTA.
+- **`/competitions`:** intro, "Our own competitions, across our batches" → how it works (confirmed: register → practice papers → extra classes → exam day, offline; four stops on a short golden path) → Senior and Junior (named; age cut-offs gated) → past winners (gated: a ledger by year, then category, under gold rules) → next competition (gated, optional) → CTA.
 - **`/gallery`:** intro → a justified-rows grid in pure CSS (each photo its own shape, rows one height, no crop, no bento; `<picture>` from `encode:gallery`, sized, lazy, the average colour behind) → a lightbox in a native `<dialog>` (`showModal`: Escape and the focus trap; focus back to the thumbnail; arrow keys; Previous and Next round the ends; a polite "3 of 12"; swipe on phones by pointer events, vertical ignored; Lenis stopped while open; no slide under reduced motion), its code a lazy chunk after `load`; without JS each thumbnail links to its large WebP → CTA.
 - **`/faq`:** intro → groups under h2s (classes, levels, competitions, joining, online set-up), each question a native `<details>` with an id, gated one by one → "Still wondering?" (WhatsApp, Contact). JSON-LD `FAQPage` from the published questions only, the same strings the page shows, `<` escaped; none published, no script. Google now shows FAQ rich results for few sites, so this is cheap rather than valuable.
 - **`/contact`:** intro, "Say hello" → the form's slot (`id="book-demo"`, a CTA zone, its grid area reserved for Phase 8; until then it holds the main way to book, "Message us on WhatsApp to book a free demo"; `DEMO_CTA` goes to `/contact#book-demo`) → channels (WhatsApp, phone, email, socials; each gated; reply hours gated) → "Already a student?" Login → no map (the classes are online).
@@ -1892,6 +1892,109 @@ After the accessibility review:
 - *Phase 9:* at 200% text on a 375px phone, the navbar's pill and the "Book a free demo" button (`whitespace-nowrap`) run past the screen on every page, home included. 6b's list has it already.
 - *Phase 9:* focus after a client-side navigation (above).
 - *Phase 10:* `/contact` with no confirmed channel is a launch blocker; check `robots.txt` on the live host.
+
+### 7b as built (2026-12-23)
+
+About, Programs and Competitions: each page's confirmed facts as plain copy, everything else behind the publish gate. Not committed. What's built:
+- **Content** (`content/about.ts`, `programs.ts`, `competitions.ts`, each with a test):
+  - *Confirmed, plain copy, never gated:* online classes twice a week in numbered batches, taught by Latha herself; the eight levels with their scenes and sample sums; the four stops of a competition (register, practice papers, extra classes, an offline exam); the two categories' names.
+  - *Behind the gate, every value a "PLACEHOLDER":* Latha's story and portrait (with its written consent), the class days and time, the three-point approach; each level's ages, time at the level and 3–5 skills; each category's age cut-off, the past winners (written consent) and the next competition, which has no event yet and so draws nothing.
+  - `tests/unit/confirmed-copy.test.ts` runs a deny-list over all the copy a production build shows (digits, "live", "small", "every student" and "every batch", credentials, years of experience, guarantees, personal attention, prices): the words a reviewer or a copy edit might add that the academy has not confirmed fail it.
+- **Library** (`lib/content`): `class-days.ts` (`weekStrip` gives the seven cells, `describeClassDays` the caption), `winners.ts` (`groupWinners`: years newest first, Senior then Junior), `formatDay` in `format-month.ts` ("2027-03-14" becomes "14 March 2027"), and `modeOf` in `site-content.ts`, which applies the build's placeholder flag to a section's entries.
+- **Shared pieces:** `pages/PageSection.tsx` (a section with its eyebrow, heading and badge; `MarkedHeading` is the page's one marker, on an h2) and `PageStyle.tsx`. `LevelBadgeArt` came out of `LevelBadge` so the index can draw a badge without its rail; `LevelSum` takes an optional label; `SectionHeading` has a `tone` (dark: gold eyebrow, white h2) and breaks a word that cannot fit.
+- **`/about`:**
+  - *Intro,* then *Latha's story* (gated: portrait, two paragraphs), *"Online, twice a week"* (confirmed; the page's one marker, on "twice a week"; a link to the eight levels), the *week strip* (gated: seven rings, Tuesday and Thursday filled in navy with a gold dot, initials on a phone and three letters from 640px, a caption beneath, every day named for screen readers) and *our approach* (gated: three points under gold rules).
+  - The footer's call to action is the page's CTA.
+- **`/programs`:**
+  - *Intro,* then the heading with the marker ("to the stars"), the *level index* (the eight badges as in-page links: a scroll-snap row on a phone, four by two from 768px, one row of eight from 848px) and *eight level rows*, each in its Journey sky from morning to night: badge on the golden line, "Level N", name, scene, "A sum like this" and the server `LevelAbacus` at its answer. Ages, time at the level and skills are gated per level. `JourneySprite` is on the page once.
+  - The rows reuse the Journey's own classes (grid, badge, scene, sum, abacus) without its screen-tall height or motion. The dark rows carry the Journey's star fields; the last row's fade out toward its foot on a wide screen, so the night runs on into the *class format* section below it, on navy-950, with the confirmed sentence and the demo call in words.
+- **`/competitions`:**
+  - *Intro,* then *from registration to exam day* (the page's one marker, on "exam day": four stops on a golden path, numbered gold marks joined by a rule, vertical on a phone and across from 768px, the last stop filled in gold), *Senior and Junior* (the names confirmed, the age cut-offs gated), *our champions* (gated: a ledger, the latest year first, each year's Senior then Junior winners under gold rules) and *the next competition* (gated; none yet).
+- **Production, today:** all three pages are `partial` (indexed, in the sitemap; pinned in `site-content.test.ts`). About keeps its intro and "Online, twice a week". Programs keeps the index, the eight rows without their details, and the class format. Competitions keeps the path and the two category names. No stand-in reaches the HTML, the RSC payload or a client bundle.
+- **The launch scan** (`check-published-build.mjs`) now asks for two proof strings per page, so a page that lost its body cannot pass on its intro: About `data-page="about"` and `id="classes"`, Programs `data-page="programs"` and `id="racers"`, Competitions `data-page="competitions"` and `id="how-it-works"`.
+- **Tests added:**
+  - *Unit:* `about`, `programs` and `competitions` content; `class-days`; `winners`; `formatDay` and `modeOf`; `confirmed-copy`; `inner-pages` (each component, the borrowed Journey pieces, `PageStyle`, `SectionHeading`'s tone) and `programs-rows` (the rows with the env flag mocked); the scan's new proofs. *Totals:* 126 files, 1,878 tests (7a: 118 and 1,766); `src/lib` still 100% (1,101/1,101 statements, 574/574 branches, 349/349 functions, 900/900 lines).
+  - *Playwright, `inner-sections.spec.ts`:* each page's h2s in order; one marker, in an h2, and none in the H1; no sideways scroll or clipped word at 320px and at 375px with text at 200%; the week strip (seven days, two marked, named for screen readers, round at 200% text, initials against three letters); Programs' rows in their skies with the Journey's pieces, the index (scroll-snap on a phone, whole from tablet width), each index link landing its level, the layout at 820px, `/programs#racers` landing with no layout shift, the page without JS; Competitions' path, categories and ledger; no "next competition" section.
+  - *Playwright, `published-pages.spec.ts`:* the three pages in production keep only the confirmed sections, with no stand-in, and Programs still draws its eight levels with their sums. Its renders (`screenshots/phase-7b/production-*.png`: each page, the navbar, the footer, the menu and the floating actions) are taken with reduced motion, since a full-page picture never scrolls, so the headings that rise as they are scrolled to would be blank.
+  - *`layout.spec.ts`:* see "Found while testing".
+  - *Gate* (lint, typecheck, unit tests with coverage, `build:published`, `build:e2e`, Playwright with 4 workers), on the final tree: **1,116 passed, 225 skipped, 0 failed** (10.6 min). The skips are the published-only describes and the per-project skips. The run also wrote the review screenshots to `screenshots/phase-7b/`: each page at 375, 1024 and 1440, with motion and with reduced motion (350 files). An earlier full run, on the tree before the class format's stars were dropped, gave the same 1,116 passed and 225 skipped. The one before the reviews is under "Found while testing".
+  - *After the gate, one copy change* (the Competitions headline and intro, "Review notes"): lint, typecheck and the unit tests (126 files, 1,878 tests, `src/lib` still 100%); `build:published` and its scan; the published run again (54 passed, 117 skipped); and `pages`, `seo`, `budgets`, `inner-sections` and `screens` against a fresh `build:e2e`: 291 passed, 102 skipped, 0 failed. The full gate was not run again for it.
+  - *Published run:* `published-pages`, `home-sections` and `seo` with `E2E_CONTENT=published`, against the final tree's `build:published` served on its own: 54 passed, 117 skipped (7a: 42 and 117).
+
+**Measures** (the final e2e build against the 7a commit built beside it in a copy, the A/B method; 375px, returning visit, placeholder build, which shows every stand-in: the production documents are smaller, below):
+
+| Item | 7a | 7b | Budget |
+|---|---|---|---|
+| **JS before `load`, home, gz** | 268,766 B (262.47 KB) in the rebuilt copy; 268,750 B recorded | **268,750 B (262.45 KB)**, 13 scripts: no change | ≤ 262.6 KB (D16): met |
+| **JS before `load`, each inner page, gz** | 207,601 B (202.74 KB) in the rebuilt copy; 207,585 B recorded | **207,585 B (202.72 KB)**, 10 scripts, the same on About, Programs and Competitions: no client component and no chunk added | ≤ 203.2 KB: met |
+| Documents, gz | Home 36,910 B; About 10,749 B; Programs 10,822 B; Competitions 10,828 B | Home **36,957 B** (+47 B: the headings' `wrap-anywhere`); About **14,489 B** (82.6 KB raw); Programs **27,063 B** (188.6 KB raw); Competitions **14,219 B** (83.0 KB raw). In production: home 32,132 B, About 10,144 B, Programs 25,086 B, Competitions 11,528 B | About and Competitions ≤ 15 KB; Programs ≤ 30 KB; home ≤ 37.0 KB (D17): met, with 871 B, 3,657 B and 1,141 B to spare |
+| CSS before `load`, gz | 14,291 B | **14,310 B**, one sheet on every page: +19 B | The page styles are inline, per section: no sheet of their own |
+| React's hydration task at 4× CPU (long animation frames, 16 interleaved rounds; the rounds that had one) | Programs (the stub): 35–57 ms. About (the stub): 36–46 ms | Programs: **39–52 ms** (median 43; 2 of 16 over 50, by 1 and 2 ms). About: **30–60 ms** (median 47; 5 of 10 over 50) | None over 50 ms: see below |
+| Hydration before `data-hydrated` (the last long task, 20 interleaved rounds) | Programs: 3 rounds with a task over 50 ms, longest 52. About: 2, longest 69 | Programs: 3 rounds, longest 62 ms. About: 1, longest 53 ms | The same frequency as the stubs |
+| CLS | Under 0.01 | Under 0.01 on all three pages at all three widths, and on `/programs#racers` (e2e); 0 in Lighthouse | < 0.01 |
+
+On the long tasks: the budget is "none over 50 ms at 4× CPU", and a slow phone does not meet it cleanly on About and Programs. The 7a stubs did not either: React DOM's own chunk evaluating (47–66 ms) is over it on every page and has been since Phase 1, and the stubs' own hydration task was 35–57 ms. What 7b adds is small on Programs (a median of 43 ms against the stub's 46) and up to 14 ms at the top on About (60 ms against 46). Programs' 1,010 elements (About and Competitions have about 420, and Programs' 231 `<use>` tags are the eight abaci's beads) hydrate in 39–52 ms. Wrapping each row in `<Suspense>`, to have React hydrate them in time-sliced passes of their own, was tried and dropped: the HTML showed no boundary markers for them, so there was nothing to hydrate apart, and the task did not shrink. What would cut it is fewer elements per abacus or a client wrapper that hydrates the rows as they are scrolled to, and the budget says no new client components unless unavoidable. Left for Phase 9 (below).
+
+Lighthouse mobile (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU), `/about`, `/programs` and `/competitions`:
+- **First and returning visit:** Performance 100, Accessibility 100 and Best practices 100, in every round. LCP 0.90–0.95 s, TBT 0–30 ms, CLS 0.
+- **LCP element:** the intro paragraph, on all three pages.
+- **SEO:** 69 on this build, with only `is-crawlable` failing: a build that is not the live site serves `Disallow: /`, by design. With the live rules (the measurement proxy of 7a, in front of the same build), it is 100 on all three.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| The Competitions headline "Our own competitions, across every batch" (approved in 7a) | "Our own competitions, across our batches", and the intro and description likewise | "Every" is a claim the academy has not made; its words were "across batches" (the user's decision, after the reviews) |
+| `pages/competitions/{CompetitionPath,Categories,WinnersList}.tsx` | `WinnersLedger.tsx`, and `NextCompetition.tsx` | The plan's own page description has a ledger, and a gated next-competition section |
+| The page styles in a stylesheet | Each section carries its own CSS in an inline `<style>` (`PageStyle`), flat, in `@layer components`; a page that renders fewer sections sends less | 7a's finding: a route's stylesheet is preloaded by every page that links to it. The CSS is 0.5–4 KB a section (Programs' is 3.9 KB raw, About's three sections 2.8 KB, Competitions' four 3.5 KB): it costs the document a little, not a request, and production, which drops the gated sections, drops their CSS too |
+| The golden path as a drawing | Drawn in CSS: numbered gold marks joined by a rule, with the list's own numbering for screen readers | No new SVG: no markup beyond the list |
+| A call to action closing each page | The footer's "Ready to see the magic?" strip is each page's CTA | It is on every page already, and a second button two screens above it would repeat it (D29). The class format on Programs says the call in words, with no button |
+| The Journey's one-line "copy" under each level | Not shown on `/programs` | Each is a claim about what a child learns, unconfirmed (D26 A): the sum and the scene say the same thing |
+| `SectionHeading` as it was | A `tone="dark"` (gold eyebrow, white h2) and `wrap-anywhere` | The class format sits on navy-950. A word wider than a 320px screen at 200% text broke the heading's line |
+| Class format with a star field of its own | None; the last level's stars fade out at its foot on wide screens | Stars behind the words break the Journey's rule that they keep out from behind text, and a short band of them under the words read as two straight rows of dots |
+| The eight badges as in-page links, a scroll-snap row on phones | The same, then four by two from 768px and one row of eight from 848px | Eight tiles at 5.5rem need 760px; in the container, an 8-column grid at 768 to 844px left "Stars" alone on a second row |
+| The week strip's letters in the type scale | A 14px letter and a 6px dot on a phone | Each day is a circle a seventh of the width wide: enlarged text turned the circles into ovals |
+
+**Found while testing, and fixed**
+- *A scroll-driven animation froze the view-transition test:* `layout.spec.ts` ("keeps the navbar painted above the old page while pages swap") sets `currentTime` on every animation `document.getAnimations()` returns, to freeze them. The new pages' rise and marker animations run on a `ViewTimeline`, where Chrome throws on setting `currentTime`, so the test never reached its flag. It now skips animations that are not on the document's timeline.
+- *200% text and 320px:* the shared "Book a free demo" button runs past the screen on every page, home included (a 6b and 7a "left for later" item). The new pages' own sections are checked instead (`main > section` and each text element), and 7b's own overflows are fixed: the single-column grids are `minmax(0, 1fr)` with `overflow-wrap`, the placeholder badge wraps, and the heading breaks a word that cannot fit. The marker's line is drawn 0.04em past its phrase (decorative), which a heading it fills to the edge shows as 3px of scroll width: the test allows 8px for a heading with a marker line.
+- *Programs' first row sat too far down,* with the Container's bottom padding above the first sky: removed.
+- *A band of stars under the class format read as rows of dots:* a 6rem slice of a tiled star field shows one star of each tile at the same height. Dropped for the fade above.
+- *The production renders had blank headings:* a full-page capture does not scroll, so the h2s below the first screen had not risen. The published spec takes them with reduced motion now.
+- The first full gate on the tree before the reviews: 1,109 passed, 222 skipped, 4 failed: the two `layout.spec` runs above and two 200%-text runs (the marker line).
+
+**Review notes** (a code review and a React and accessibility review of the finished 7b; no CRITICAL in either)
+
+Fixed after the code review (one HIGH, three MEDIUM):
+- *Copy the academy has not confirmed* (HIGH): "Every student competes…" and "Students from every batch register…" were mine, in the competition path and categories. Now "Students register for the competition." and "There are two categories, Senior and Junior.", and the deny-list test above stops it coming back (it first missed "every batch": see the next paragraph).
+- *The shared entry helpers and the statuses* (MEDIUM): the three pages' gate entries are built by `storyEntries` and shared helpers, and `site-content.test.ts` pins each page's status.
+- *A level's details by position* (MEDIUM): they are looked up by slug now, and a missing one throws at build time.
+- *A portrait stand-in outside the gate* (MEDIUM): the portrait carries `placeholder` and `storyEntries` counts it.
+- The scan asks for two proofs per page, the stylesheet module `classes-css.ts` was renamed `week-css.ts`, and an 820px test covers the tablet layout.
+
+Decided after the reviews: *"every batch"* on Competitions. The registry's headline, intro and description said "across every batch" and "Students from every batch compete…", approved in 7a, but the academy said "across batches": "every" is a claim it has not made. Now "Our own competitions, across our batches" and "Students from across our batches compete in Senior and Junior categories…" (the description says "held across our batches"), the link-preview card is drawn again (`competitions-a727f6ec.png`, 63.5 KB; the old file is gone), and the deny-list test has a rule for every, all and each batch. The plan's page description above says the same.
+
+Fixed after the React and accessibility review (one MEDIUM, several LOW):
+- *Stars behind the class format's words* (MEDIUM): dropped (above).
+- *The week circles at 200% text:* px sizes (above). *The marked days in a forced-colour theme:* a fill alone is repainted, so the class days take `Highlight` and `HighlightText`.
+- *The index's focus ring clipped at the top on a phone:* the scroller has 0.5rem above. *"Stars" alone on a second row at 768 to 844px:* above.
+- *The skills list had no name:* it is labelled by "What your child learns". *The winners' ledger made four regions:* each category is a `role="group"`. *"Aarav K. Achievers":* the level is read as ", level Achievers".
+
+Not changed, on purpose:
+- *The numbered path's order:* register, practice papers, extra classes, exam day is the order given for the page.
+- *The sums read as skills:* D26 A, approved.
+- *Class days read twice by a screen reader,* in each cell and in the caption: redundant, not wrong.
+
+**Left for later**
+- *Phase 9:* the demo button at 200% text and 320px (above); focus after a client-side navigation (7a); React's hydration task on Programs and About, close to 50 ms at 4× CPU (above).
+- *The next competition:* its section never renders until the academy gives an event, so its layout has no browser coverage yet: check it at 375, 1024 and 1440 when one is added. A published date goes stale on a statically built page: it keeps showing after the day until someone replaces it or removes `event` (`content/competitions.ts` says so).
+- *The e2e specs name the stand-in values* ("PLACEHOLDER Ages 5 to 7"…): they change with the content, and the spec says so where they are used.
+- *Phase 10:* About and Competitions read thin in production until the academy's content arrives (the trust rule, D24). Programs reads like the Journey.
+
+**Where the academy's content goes** ("Content wanted", items 1 to 3): flip `published` in the section's content and replace the stand-ins; the scan and the pages follow.
+- *About* (`content/about.ts`): `STORY` (paragraphs and a portrait with written consent), `SCHEDULE` (class days and time), `APPROACH`.
+- *Programs* (`content/programs.ts`): `PROGRAMS`, each level's ages, time at the level and 3–5 skills.
+- *Competitions* (`content/competitions.ts`): `CATEGORY_AGES` (the cut-offs), `WINNERS` (with consent), `NEXT_COMPETITION` (an event).
 
 ## Phase 8: Book-a-demo form (Medium)
 
