@@ -129,7 +129,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **GSAP + ScrollTrigger** | Scroll-driven scenes, pinning, the day→night journey, SVG path drawing |
 | **GSAP SplitText** | Text reveals (mask rise, word stagger), loaded only by the scenes that use it. Text that must be in place at first paint is split on the server instead |
 | **Lenis** | Smooth scroll (synced with ScrollTrigger) |
-| **Motion** (`motion/react`) | Hover, tap, toggles, star bursts, layout transitions |
+| **Motion** (`motion/react`) | Hover, tap, toggles, star bursts, layout transitions. The phone demo pill's press is CSS instead (§8), so the bar adds no JS before `load` |
 | **CSS scroll-driven animations** (`animation-timeline: view()`) | The home sections' heading rise, the marker draw, the floating beads and the testimonial depth. No JS; the final pose is the default, and the animation exists only where motion is allowed and the browser supports it |
 | **React Three Fiber + drei** | 3D abacus and journey vehicles |
 
@@ -156,14 +156,14 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **Letter bounce** | Kid-facing words only ("Starters!", "You did it!") |
 | **Star burst** micro-interaction | Primary buttons on click, badge unlocks |
 | **Magnetic buttons** | Primary CTAs, desktop only |
-| **Odometer stats** | Students, batches, years, competitions: the digits roll like a counter as the stat scrolls into view; the final number is always in the HTML |
+| **Odometer stats** | Students, batches, years, competitions: the stat counts up from 0 as it scrolls into view, each digit that changes rolling up to the next. A column, and the comma on its right, stays blank until the count reaches it, so no leading zero ever shows. The final number is always in the HTML |
 | **Infinite gallery** | Student photos and trophies. On the home page a CSS marquee that pauses on hover and focus and has a visible "Pause photos" switch; under reduced motion the photos sit still in wrapped rows |
 | **Zero-gravity beads** | Gold beads floating in the night sky of the demo call to action (the end of the Journey), drifting and turning with the scroll |
 | **Day/night toggle** (sun ↔ moon) | Navbar; switching to night jumps to the Stars |
 | **SVG path draw** | The golden path connecting the 8 levels |
 | **Flash Anzan mini-game** | "Why abacus": digits flash one at a time, the visitor types the total, and gets a friendly result with a scrambled answer and a star burst. Never more than 3 flashes a second |
 | **Marker highlight** | A hand-drawn gold underline that draws in under a key phrase. Two phrases on the home page, no more: "in their heads" and "starts here" |
-| **Carousel depth** | Testimonials: the cards beside the centred one are smaller and fainter (and blurred on large screens) |
+| **Carousel depth** | Testimonials: the active card rests at the heading's left edge; the cards beside it are smaller and fainter (and blurred on large screens) |
 
 ### Banned
 - Scroll-jacking that removes user control (scrubbing is fine, hijacking is not)
@@ -175,7 +175,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 ### Accessibility and performance
 - **Anything that moves on its own for more than 5 seconds** (a marquee, an auto-advancing carousel) has a visible pause control (WCAG 2.2.2), and stops under reduced motion. **Nothing flashes more than 3 times a second** (WCAG 2.3.1): the Flash Anzan game enforces a minimum gap between numbers in code.
 - **`prefers-reduced-motion`:** every scene has a static version. Beads appear in their final positions, text appears without movement, the 3D canvas becomes a still image.
-- **Forced colours and larger text:** a control drawn with background colours (the Pause and Slower pace switches, the game's picked speed) names system colours under `forced-colors: active`, its focus ring included (`CanvasText`); cards and tiles keep a transparent outline that forced colours draw, and the testimonials' dimming and blur are off there. Layout that depends on the width of text (the marker phrase, the beads beside JourneyEnd's text) is measured in `rem` and wraps, so it holds when the visitor raises the root text size. A row that must stay one row (the flash card's number tiles) sizes its digits to the row (`cqi`); a text field sets no least width of its own; a twelve-column section's gap is in px, since eleven `rem` gaps outgrow the screen at twice the text size.
+- **Forced colours and larger text:** a control drawn with background colours (the Pause and Slower pace switches, the game's picked speed) names system colours under `forced-colors: active`, its focus ring included (`CanvasText`); cards and tiles keep a transparent outline that forced colours draw, and the testimonials' dimming and blur are off there. Layout that depends on the width of text (the marker phrase, the beads beside JourneyEnd's text) is measured in `rem` and wraps, so it holds when the visitor raises the root text size. A row that must stay one row (the flash card's number tiles) sizes its digits to the row (`cqi`); a text field sets no least width of its own; a twelve-column section's gap is in px, since eleven `rem` gaps outgrow the screen at twice the text size, and so are the carousel's icon buttons and their gaps, three in a row that must fit a phone's column.
 - **Scroll scenes and large areas:** animate only `transform` and `opacity` (plus `stroke-dashoffset` for SVG). Scroll-scrubbed tweens use a linear ease.
 - **Small UI states** (buttons, links, chips): may transition `color` and `background-color` for 300ms at most (150ms by default). Never transition `outline` or `box-shadow` on `:focus-visible`: the focus ring must appear instantly.
 - 3D: `dpr={[1, 1.5]}`, pause rendering when off-screen, lazy-load the canvas after first paint.
@@ -228,7 +228,7 @@ Logo left; links (Home, About, Programs, Competitions, Gallery, Contact) centre;
 **Login** always points to `process.env.NEXT_PUBLIC_PORTAL_URL` (e.g. `http://localhost:3000/login` in dev).
 
 ### Sticky demo bar (phones)
-Below 768px the floating WhatsApp button becomes a row: a **"Book a free demo"** pill (gold, `rounded-full`, 56px tall) beside the round WhatsApp button, in the same place at the bottom of the screen, so the two never collide. It hides over every CTA zone (the hero, the end of the Journey, the footer, the booking form, and from 1024px the slot where the Journey's progress rail rises into place, so the two never overlap), while the menu is open and while the game's answer field has focus. From 768px only the WhatsApp button shows.
+Below 768px the floating WhatsApp button becomes a row: a **"Book a free demo"** pill (gold, `rounded-full`, 56px tall) beside the round WhatsApp button, in the same place at the bottom of the screen, so the two never collide. It hides over every CTA zone (the hero, the end of the Journey, the footer, the booking form, and from 1024px the slot where the Journey's progress rail rises into place, so the two never overlap), while the menu is open and while the game's answer field has focus. From 768px only the WhatsApp button shows, and so it does on a screen under 30rem tall (a phone on its side, a page zoomed in): there the pill gives way, so the bar and the navbar never take much of what is left of the screen. The pill's press is CSS (`:active`, the same 0.95 dip as the WhatsApp button's spring), not Motion.
 
 ### Cards
 Ivory or white, `rounded-2xl`, coloured soft shadow, a gold star accent in one corner. Lift 4px on hover.

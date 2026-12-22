@@ -1,5 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
+import { FLASH_GAME } from "../../src/content/flash-game";
+import { WHY_ABACUS } from "../../src/content/home";
+import { DEMO_CTA } from "../../src/content/site";
+import { TESTIMONIAL_CONTROLS } from "../../src/content/testimonial-controls";
+import { FLASH_LEVELS } from "../../src/lib/flash/rounds";
 import { expect, test } from "./fixtures";
+import { answerField, openGame, playThrough, startRound } from "./flash-helpers";
 import { countViewTransitions, pixelAt, scrollPastHero, waitForReady } from "./helpers";
 
 /** Review screenshots land in screenshots/phase-<PHASE>/ (gitignored), named per viewport project. */
@@ -7,6 +13,25 @@ const PHASE = process.env.PHASE ?? "2";
 const shot = (name: string, project: string) => `screenshots/phase-${PHASE}/${name}-${project}.png`;
 
 const WHATSAPP_BUTTON = "[data-whatsapp-button]";
+/** The floating actions: the WhatsApp button, with the "Book a free demo" pill beside it on phones (D15). */
+const FLOATING_ACTIONS = "[data-floating-actions]";
+/** DESIGN.md §8: the pill and the round WhatsApp button are both 56px tall. */
+const FLOATING_ACTION_PX = 56;
+/** The widest phone layout, and the first width without the pill (Tailwind `md`). */
+const PILL_WIDTHS = [
+  [767, true],
+  [768, false],
+] as const;
+/** A phone on its side, 740px wide: under 30rem (480px) tall the pill gives way (DESIGN.md §8). */
+const LANDSCAPE_PHONE_WIDTH = 740;
+const PILL_HEIGHTS = [
+  [360, false],
+  [480, true],
+] as const;
+/** Calls to action: the CTA zones (the hero, JourneyEnd, the footer, the form) and every demo link. */
+const CTA_SELECTOR = `[data-cta-zone], a[href="${DEMO_CTA.href}"]`;
+/** No transform left behind: the actions have finished springing in. */
+const AT_REST = /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/;
 const WHATSAPP_MESSAGE = "Hi! I'd like to know about abacus classes for my child.";
 /** DESIGN.md §8: menu tap targets are 52px on phones. */
 const MENU_TAP_TARGET_PX = 52;
@@ -422,19 +447,19 @@ test.describe("mobile menu at the widest width that uses it", () => {
   });
 });
 
-test.describe("floating WhatsApp button", () => {
-  test("stays hidden over the home hero, which is one big CTA zone", async ({ page }) => {
+test.describe("floating actions (WhatsApp, and on phones the demo pill)", () => {
+  test("stay hidden over the home hero, which is one big CTA zone", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
     // Give the zone check a moment, so a hidden button is not just one that has not appeared yet.
     await page.waitForTimeout(450);
-    await expect(page.locator(WHATSAPP_BUTTON)).toHaveCount(0);
+    await expect(page.locator(FLOATING_ACTIONS)).toHaveCount(0);
 
     await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
   });
 
-  test("opens a pre-filled WhatsApp chat in a new tab", async ({ page }) => {
+  test("open a pre-filled WhatsApp chat in a new tab", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
     await scrollPastHero(page);
@@ -450,87 +475,235 @@ test.describe("floating WhatsApp button", () => {
     expect(link.searchParams.get("text")).toBe(WHATSAPP_MESSAGE);
   });
 
-  test("sits bottom-right, clear of the screen edges", async ({ page }, testInfo) => {
+  test("sit bottom-right, clear of the screen edges", async ({ page }, testInfo) => {
     await page.goto("/");
     await waitForReady(page);
     await scrollPastHero(page);
-    const button = page.locator(WHATSAPP_BUTTON);
-    // The button springs in: measure once the animation has finished and left no transform behind.
-    await expect
-      .poll(() => button.evaluate((element) => getComputedStyle(element).transform))
-      .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    const actions = page.locator(FLOATING_ACTIONS);
+    // They spring in: measure once the animation has finished and left no transform behind.
+    await expect.poll(() => actions.evaluate((element) => getComputedStyle(element).transform)).toMatch(AT_REST);
 
-    const box = (await button.boundingBox())!;
+    const box = (await actions.boundingBox())!;
+    const button = (await page.locator(WHATSAPP_BUTTON).boundingBox())!;
     const viewport = page.viewportSize()!;
     expect(viewport.width - (box.x + box.width)).toBeGreaterThanOrEqual(15.5);
     expect(viewport.height - (box.y + box.height)).toBeGreaterThanOrEqual(15.5);
-    expect(box.x).toBeGreaterThan(viewport.width / 2);
+    expect(box.x, "clear of the left edge too").toBeGreaterThanOrEqual(15.5);
+    expect(button.x + button.width, "WhatsApp is the last on the right").toBeCloseTo(box.x + box.width, 0);
+    expect(button.x).toBeGreaterThan(viewport.width / 2);
     expect(box.y).toBeGreaterThan(viewport.height / 2);
 
     await page.screenshot({ path: shot("whatsapp-button", testInfo.project.name) });
   });
 
-  test("hides in the footer, which has its own WhatsApp link", async ({ page }) => {
+  test("on a phone, put a 'Book a free demo' pill beside the round WhatsApp button, both 56px tall", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "The pill is for phones (below 768px)");
+    await page.goto("/");
+    await waitForReady(page);
+    await scrollPastHero(page);
+    const actions = page.locator(FLOATING_ACTIONS);
+    await expect.poll(() => actions.evaluate((element) => getComputedStyle(element).transform)).toMatch(AT_REST);
+
+    const pill = actions.getByRole("link", { name: DEMO_CTA.label, exact: true });
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveAttribute("href", DEMO_CTA.href);
+    const pillBox = (await pill.boundingBox())!;
+    const chat = (await page.locator(WHATSAPP_BUTTON).boundingBox())!;
+    expect(pillBox.height, "the pill is 56px tall").toBeCloseTo(FLOATING_ACTION_PX, 0);
+    expect(chat.height, "the WhatsApp button is 56px tall").toBeCloseTo(FLOATING_ACTION_PX, 0);
+    expect(chat.width, "and round").toBeCloseTo(FLOATING_ACTION_PX, 0);
+    expect(pillBox.x + pillBox.width, "the pill is on its left").toBeLessThanOrEqual(chat.x);
+    expect(Math.abs(pillBox.y - chat.y), "in one row").toBeLessThan(1);
+
+    await pill.click();
+    await expect(page).toHaveURL(new RegExp(`${DEMO_CTA.href}$`));
+  });
+
+  for (const [width, shown] of PILL_WIDTHS) {
+    test(`${shown ? "show" : "leave out"} the demo pill at ${width}px`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "Set on a desktop project's window");
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      await waitForReady(page);
+      await scrollPastHero(page);
+      await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
+      const pill = page.locator(FLOATING_ACTIONS).getByRole("link", { name: DEMO_CTA.label, exact: true });
+      if (shown) {
+        await expect(pill).toBeVisible();
+      } else {
+        await expect(pill, "not shown, nor heard").toHaveCount(0);
+        await expect(page.locator(WHATSAPP_BUTTON), "the WhatsApp button keeps its label").toContainText("Chat on WhatsApp");
+      }
+    });
+  }
+
+  for (const [height, shown] of PILL_HEIGHTS) {
+    test(`${shown ? "show" : "leave out"} the demo pill on a ${LANDSCAPE_PHONE_WIDTH} × ${height} screen, keeping the round WhatsApp button`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile, "Set on a desktop project's window");
+      await page.setViewportSize({ width: LANDSCAPE_PHONE_WIDTH, height });
+      await page.goto("/");
+      await waitForReady(page);
+      await scrollPastHero(page);
+      const chat = page.locator(WHATSAPP_BUTTON);
+      await expect(chat).toBeVisible();
+      await expect.poll(() => page.locator(FLOATING_ACTIONS).evaluate((element) => getComputedStyle(element).transform)).toMatch(AT_REST);
+      const box = (await chat.boundingBox())!;
+      expect(box.height, "56px tall").toBeCloseTo(FLOATING_ACTION_PX, 0);
+      expect(box.width, "and round").toBeCloseTo(FLOATING_ACTION_PX, 0);
+      const pill = page.locator(FLOATING_ACTIONS).getByRole("link", { name: DEMO_CTA.label, exact: true });
+      if (shown) await expect(pill).toBeVisible();
+      else await expect(pill, "not shown, nor heard").toHaveCount(0);
+    });
+  }
+
+  test("ring keyboard focus in two tones, which show over ivory and the night sky alike", async ({ page }) => {
+    await page.goto("/");
+    await waitForReady(page);
+    await scrollPastHero(page);
+    const button = page.locator(WHATSAPP_BUTTON);
+    await expect(button).toBeVisible();
+    await button.focus();
+    expect(await button.evaluate((element) => element.matches(":focus-visible")), "the ring shows").toBe(true);
+    const ring = await button.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { outline: `${style.outlineStyle} ${style.outlineColor}`, shadow: style.boxShadow };
+    });
+    // Navy outside (it shows on ivory), white beside the button (it shows on navy): --color-navy-950, --color-white.
+    expect(ring.outline).toBe("solid rgb(7, 11, 61)");
+    expect(ring.shadow).toContain("rgb(255, 255, 255) 0px 0px 0px 3px");
+  });
+
+  test("step aside while the game's answer field has focus", async ({ page }) => {
+    test.setTimeout(45_000);
+    await openGame(page);
+    const actions = page.locator(FLOATING_ACTIONS);
+    await expect(actions).toBeVisible();
+
+    await startRound(page, FLASH_LEVELS[0]);
+    await playThrough(page);
+    await expect(answerField(page)).toBeFocused();
+    await expect(actions, "hidden while the field has focus").toBeHidden();
+
+    await answerField(page).blur();
+    await expect(actions, "back once it lets go").toBeVisible();
+  });
+
+  test("hide in the footer, which has its own WhatsApp link", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
     await scrollPastHero(page);
     await expect(page.locator(WHATSAPP_BUTTON)).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator(WHATSAPP_BUTTON)).toHaveCount(0);
+    await expect(page.locator(FLOATING_ACTIONS)).toHaveCount(0);
     await expect(page.getByRole("contentinfo").getByRole("link", { name: /WhatsApp/ })).toBeVisible();
   });
 
   for (const path of ["/", "/about"]) {
-    test(`never overlaps a link or button while scrolling ${path}`, async ({ page }) => {
+    test(`never cover a call to action while scrolling ${path}`, async ({ page }) => {
       await page.goto(path);
       await waitForReady(page);
 
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       const stride = Math.round(page.viewportSize()!.height / 2);
-      const collisions: string[] = [];
+      const ctaCollisions: string[] = [];
+      const buttonCollisions: string[] = [];
       let shownSteps = 0;
       let hiddenSteps = 0;
 
       for (let y = 0; y <= height; y += stride) {
         await page.evaluate((top) => window.scrollTo(0, top), y);
-        await page.waitForTimeout(450); // zone check + the button's fade-out
-        const hits = await page.evaluate((selector) => {
-          const button = document.querySelector(selector);
-          if (!button) return null;
-          const area = button.getBoundingClientRect();
-          return [...document.querySelectorAll("a[href], button")]
-            .filter((element) => element !== button && !button.contains(element))
-            .filter((element) => {
-              const rect = element.getBoundingClientRect();
-              return (
-                rect.width > 0 &&
-                rect.height > 0 &&
-                rect.left < area.right &&
-                rect.right > area.left &&
-                rect.top < area.bottom &&
-                rect.bottom > area.top
-              );
-            })
-            .map((element) => element.textContent?.trim() || element.getAttribute("aria-label") || element.tagName);
-        }, WHATSAPP_BUTTON);
+        await page.waitForTimeout(450); // zone check + the actions' fade-out
+        const hits = await page.evaluate(
+          ({ actionsSelector, buttonSelector, ctaSelector }) => {
+            const actions = document.querySelector(actionsSelector);
+            const button = document.querySelector(buttonSelector);
+            if (!actions || !button) return null;
+            const under = (area: DOMRect, selector: string) =>
+              [...document.querySelectorAll(selector)]
+                .filter((element) => !actions.contains(element))
+                .filter((element) => {
+                  const rect = element.getBoundingClientRect();
+                  return (
+                    rect.width > 0 &&
+                    rect.height > 0 &&
+                    rect.left < area.right &&
+                    rect.right > area.left &&
+                    rect.top < area.bottom &&
+                    rect.bottom > area.top
+                  );
+                })
+                .map((element) =>
+                  element.hasAttribute("data-cta-zone")
+                    ? `the CTA zone ${element.id || element.className || element.tagName}`
+                    : element.textContent?.trim() || element.getAttribute("aria-label") || element.tagName,
+                );
+            return {
+              // The whole row (on phones the pill too) never covers a call to action.
+              ctas: under(actions.getBoundingClientRect(), ctaSelector),
+              // The round WhatsApp button, in the same corner as before the pill, covers no link or button at all.
+              buttons: under(button.getBoundingClientRect(), "a[href], button"),
+            };
+          },
+          { actionsSelector: FLOATING_ACTIONS, buttonSelector: WHATSAPP_BUTTON, ctaSelector: CTA_SELECTOR },
+        );
 
         if (hits === null) {
           hiddenSteps += 1;
         } else {
           shownSteps += 1;
-          collisions.push(...hits.map((hit) => `${hit} at scroll ${y}`));
+          ctaCollisions.push(...hits.ctas.map((hit) => `${hit} at scroll ${y}`));
+          buttonCollisions.push(...hits.buttons.map((hit) => `${hit} at scroll ${y}`));
         }
       }
 
-      expect(collisions).toEqual([]);
+      expect(ctaCollisions, "the actions never cover a call to action").toEqual([]);
+      expect(buttonCollisions, "the WhatsApp button never covers a link or a button").toEqual([]);
       if (path === "/") {
-        // Not vacuous: the button was seen, and it did get out of the way.
+        // Not vacuous: the actions were seen, and they did get out of the way.
         expect(shownSteps).toBeGreaterThan(0);
         expect(hiddenSteps).toBeGreaterThan(0);
       }
     });
   }
+
+  test("on a phone, never leave keyboard focus under the bar", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "The pill is for phones (below 768px)");
+    // The pill is wide, so page content scrolls under it like under any bottom bar: these controls
+    // pass beneath it on the way. Moving focus to one must bring it clear (html's scroll-padding-bottom).
+    await page.goto("/");
+    await waitForReady(page);
+    await scrollPastHero(page);
+    const actions = page.locator(FLOATING_ACTIONS);
+    const controls = [
+      page.locator(`#${WHY_ABACUS.id}`).getByRole("button", { name: FLASH_GAME.start, exact: true }),
+      page.getByRole("button", { name: TESTIMONIAL_CONTROLS.previous }),
+      page.getByRole("button", { name: TESTIMONIAL_CONTROLS.next }),
+    ];
+
+    for (const control of controls) {
+      // Park the control under the bar, then move focus to it.
+      await control.evaluate((element) => {
+        element.scrollIntoView({ block: "center" });
+        window.scrollBy(0, element.getBoundingClientRect().top - (window.innerHeight - 64));
+      });
+      await expect(actions).toBeVisible();
+      const parked = (await control.boundingBox())!;
+      const bar = (await actions.boundingBox())!;
+      expect(parked.y + parked.height, "parked under the bar").toBeGreaterThan(bar.y);
+
+      await control.focus();
+      await expect
+        .poll(async () => {
+          const box = (await control.boundingBox())!;
+          return box.y + box.height;
+        }, "focus scrolled it clear of the bar")
+        .toBeLessThanOrEqual(bar.y);
+    }
+  });
 });
 
 test.describe("footer", () => {

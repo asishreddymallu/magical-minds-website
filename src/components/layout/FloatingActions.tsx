@@ -1,24 +1,28 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { NewTabHint } from "@/components/ui/NewTabHint";
-import { WHATSAPP } from "@/content/site";
+import { DEMO_CTA, WHATSAPP } from "@/content/site";
 import { DURATION, SPRING } from "@/lib/motion/tokens";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useLoaderActive } from "@/components/loader/loader-state";
 import { useMenuState } from "./menu-state";
 
 /**
- * Sections the floating button must never cover: demo CTAs, the end of the Journey, the booking
+ * Sections the floating actions must never cover: demo CTAs, the end of the Journey, the booking
  * form, and the footer (which has its own WhatsApp link). Mark them with this attribute.
  */
 const CTA_ZONE_SELECTOR = "[data-cta-zone]";
 
 const WHATSAPP_URL = buildWhatsAppUrl(WHATSAPP.number, WHATSAPP.message);
 
+/** The WhatsApp button's press: a quick spring dip. The pill's is the same dip in CSS (globals.css). */
+const PRESS = { whileTap: { scale: 0.95 }, transition: SPRING } as const;
+
 interface ZoneState {
-  /** The first check has run. Until then the button stays hidden, so it never flashes over a CTA. */
+  /** The first check has run. Until then the actions stay hidden, so they never flash over a CTA. */
   ready: boolean;
   inZone: boolean;
 }
@@ -93,11 +97,14 @@ function ChatIcon() {
 }
 
 /**
- * Floating "chat on WhatsApp" button, bottom-right. Brand colours only (DESIGN.md §2 allows no
- * other hue). It hides while the mobile menu is open, while a CTA zone is on screen, and while the
- * first-visit loader shows (it then appears as the loader slides away).
+ * The floating actions, bottom-right (DESIGN.md §8, docs/PLAN.md D15; styles in globals.css). On
+ * phones a "Book a free demo" pill beside the round WhatsApp button; from 768px, and on a screen under
+ * 30rem tall, the WhatsApp button alone (with its label from 768px). The pill is a plain Link: its
+ * press is CSS, so it adds no JS before `load`. Brand colours only (DESIGN.md §2). They hide while the
+ * mobile menu is open, while a CTA zone is on screen, while the first-visit loader shows (they then
+ * appear as the loader slides away) and while the flash game's answer field has focus (flash-game.css).
  */
-export function WhatsAppButton() {
+export function FloatingActions() {
   const { open: menuOpen } = useMenuState();
   const { ready, inZone } = useCtaZoneInView();
   const loaderActive = useLoaderActive();
@@ -106,24 +113,32 @@ export function WhatsAppButton() {
   return (
     <AnimatePresence>
       {visible && (
-        <motion.a
-          key="whatsapp"
-          href={WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-whatsapp-button
+        <motion.div
+          key="floating"
+          data-floating-actions
           initial={{ opacity: 0, scale: 0.8, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.8, transition: { duration: DURATION.fast } }}
-          whileTap={{ scale: 0.95 }}
           transition={SPRING}
-          className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex h-14 min-w-14 items-center justify-center gap-2 rounded-full border-2 border-navy-800 bg-gold px-3.5 font-bold text-navy-950 shadow-soft ui-transition hover:bg-gold-soft md:px-5"
+          className="floating-actions"
         >
-          <ChatIcon />
-          {/* Icon only on phones; the link's name is still this text, plus the new-tab hint. */}
-          <span className="sr-only md:not-sr-only">Chat on WhatsApp</span>
-          <NewTabHint />
-        </motion.a>
+          <Link href={DEMO_CTA.href} className="floating-action floating-demo">
+            {DEMO_CTA.label}
+          </Link>
+          <motion.a
+            {...PRESS}
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-whatsapp-button
+            className="floating-action"
+          >
+            <ChatIcon />
+            {/* Icon only on phones; the link's name is still this text, plus the new-tab hint. */}
+            <span className="sr-only md:not-sr-only">Chat on WhatsApp</span>
+            <NewTabHint />
+          </motion.a>
+        </motion.div>
       )}
     </AnimatePresence>
   );

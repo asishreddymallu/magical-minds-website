@@ -14,12 +14,16 @@ const KB = 1024;
 
 /**
  * JS fetched before `load`. It measured 264.2 KB in 12 scripts before Phase 5 (310334b) and 261.3 KB
- * after 5a, which dropped SplitText (D9) and adds no client code. The budget is 5a's measurement plus
- * the 0.8 KB that 5b's JourneyLoader island may add; the Journey's motion loads after `load`. 6a
- * measured 261.7 KB; 6b's second import in JourneyLoader (the home sections' chunk) 262.08 KB.
- * Phase 6 may use up to 262.6 KB if it has to (D16), but keeps this target.
+ * after 5a, which dropped SplitText (D9) and adds no client code. The target was 5a's measurement plus
+ * the 0.8 KB that 5b's JourneyLoader island may add, 262.1 KB; the Journey's motion loads after
+ * `load`. 6a measured 261.7 KB; 6b's second import in JourneyLoader (the home sections' chunk)
+ * 262.08 KB; 6c's demo pill in FloatingActions 262.10 KB, 2 B under the target, and 262.09 KB once
+ * its press was CSS. The cap is now D16's 262.6 KB (docs/PLAN.md, Phase 6), because the same commit
+ * built twice differs by a few bytes: the module ids the bundler assigns change from build to build
+ * (6b's commit gave 268,365 B and then 268,369 B), so a cap a few bytes away fails builds that change
+ * nothing.
  */
-const JS_BEFORE_LOAD_BUDGET = (261.3 + 0.8) * KB;
+const JS_BEFORE_LOAD_BUDGET = 262.6 * KB;
 
 /**
  * The home document, HTML and its inline RSC payload together: 17.4 KB before Phase 5 (310334b) plus
@@ -40,9 +44,10 @@ const JOURNEY_MOTION_BUDGET = 15 * KB;
 const STARS_PLAYER_BUDGET = 4 * KB;
 
 /**
- * The home sections' lazy chunk (docs/PLAN.md Phase 6; 6b: the Flash Anzan game), its script and its
- * stylesheet together. JourneyLoader asks for it after `load`, once a [data-home-live] section is
- * near, as "Why abacus" is from the top of a phone.
+ * The home sections' lazy chunk (docs/PLAN.md Phase 6; 6b: the Flash Anzan game; 6c: the odometer
+ * and the testimonial carousel's controls), its script and its stylesheet together. JourneyLoader
+ * asks for it after `load`, once a [data-home-live] section is near, as "Why abacus" is from the top
+ * of a phone.
  */
 const HOME_LIVE_BUDGET = 10 * KB;
 

@@ -1,0 +1,48 @@
+/*
+ * The testimonial carousel's controls (carousel.ts; docs/PLAN.md Phase 6, 6c): round outline
+ * buttons, 52px on phones and 48px from 768px (DESIGN.md §8), in the slot home-sections.css keeps
+ * for them. In px, icons included, as they hold no text: in rem, at twice the text size the three ran
+ * past a phone's column. Drawn with a border and currentColor, so forced colours draw them too.
+ */
+@layer components {
+  /* The chunk's styles are in: carousel.ts waits for this before it adds the controls. */
+  .testimonials {
+    --carousel: 1;
+  }
+
+  .carousel-button {
+    display: inline-grid;
+    width: 52px;
+    height: 52px;
+    place-items: center;
+    border: 2px solid var(--color-navy-800);
+    border-radius: 9999px;
+    color: var(--color-navy-800);
+    transition-property: color, background-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out-expo);
+
+    & svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--color-navy-50);
+      }
+    }
+  }
+
+  @media (width >= 48rem) {
+    .carousel-button {
+      width: 48px;
+      height: 48px;
+    }
+  }
+}

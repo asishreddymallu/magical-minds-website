@@ -13,7 +13,8 @@ import { formatSum } from "@/lib/flash/answer";
 import { FLASH_LEVELS, flashNumbers, sumOf, type FlashLevel } from "@/lib/flash/rounds";
 import { FLASH_FLOOR_MS, READY_MS, onsetInterval } from "@/lib/flash/schedule";
 import { seededRandom } from "@/lib/seeded-random";
-import { PRIMARY_CLASSES, SECONDARY_CLASSES, STYLED_PROPERTY, STYLE_WAIT_MS, setupFlashGame } from "./flash-game";
+import { STYLE_WAIT_MS } from "./dom";
+import { PRIMARY_CLASSES, SECONDARY_CLASSES, STYLED_PROPERTY, setupFlashGame } from "./flash-game";
 
 const stars = vi.hoisted(() => ({ burst: vi.fn(), clearBursts: vi.fn() }));
 vi.mock("@/components/journey/live/star-burst", () => stars);

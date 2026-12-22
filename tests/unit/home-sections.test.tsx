@@ -93,6 +93,10 @@ describe("Stats", () => {
     const section = render(<Stats content={STATS} mode="published" />);
     expect(within(section).getByRole("heading", { level: 2 }).textContent).toBe(STATS_SECTION.heading);
   });
+
+  it("asks for the home chunk, whose odometer rolls the stats still below the screen", () => {
+    expect(render(<Stats content={STATS} mode="published" />).querySelector("section")?.dataset.homeLive).toBe("stats");
+  });
 });
 
 describe("GalleryStrip", () => {
@@ -164,10 +168,20 @@ describe("Testimonials", () => {
     expect(card.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("sits one or two side by side, with no scroller", () => {
+  it("keeps an empty slot for the carousel's controls before the row, so Pause comes first in the tab order", () => {
+    const section = render(<Testimonials content={TESTIMONIALS} mode="placeholder" />);
+    const slot = section.querySelector(".testimonial-controls")!;
+    expect(section.querySelector("section")?.dataset.homeLive).toBe("testimonials");
+    expect(slot.childNodes).toHaveLength(0);
+    expect(slot.compareDocumentPosition(section.querySelector(".testimonial-scroller")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sits one or two side by side, with no scroller and no controls", () => {
     const pair = { published: true, items: TESTIMONIALS.items.slice(0, 2) };
     const section = render(<Testimonials content={pair} mode="published" />);
     expect(section.querySelector(".testimonial-scroller")).toBeNull();
+    expect(section.querySelector(".testimonial-controls")).toBeNull();
+    expect(section.querySelector("section")?.hasAttribute("data-home-live")).toBe(false);
     expect(section.querySelector(".testimonial-pair")?.children).toHaveLength(2);
   });
 

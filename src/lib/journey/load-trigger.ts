@@ -29,7 +29,8 @@ export function shouldLoadJourney(signals: JourneyLoadSignals): boolean {
 
 /**
  * Marks a home section the HomeLive chunk works on (docs/PLAN.md Phase 6): the Flash Anzan game's
- * panel. Its value names the part, such as "flash".
+ * panel ("flash"), the stats ("stats", the odometer) and the testimonials ("testimonials", the
+ * carousel's controls). Its value names the part.
  */
 export const HOME_LIVE_ATTRIBUTE = "data-home-live";
 

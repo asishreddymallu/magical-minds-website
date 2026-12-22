@@ -16,14 +16,14 @@ interface StatsProps {
  * The academy in numbers (docs/PLAN.md, Phase 6). Not a row of cards: the first figure is the lead,
  * large on the left; the rest are a list on the right, split by thin gold rules. The server sends the
  * final numbers as text, so this is also what a visitor without JavaScript, or with reduced motion,
- * sees; the digits only roll in 6c, for stats still below the screen. Left out unless published (or a
- * build that shows placeholders: publish.ts).
+ * sees; the home chunk (`data-home-live`, live/odometer.ts) only rolls the digits of stats still below
+ * the screen. Left out unless published (or a build that shows placeholders: publish.ts).
  */
 export function Stats({ content, mode }: StatsProps) {
   if (mode === "hidden") return null;
 
   return (
-    <section id={STATS_SECTION.id} aria-labelledby="stats-heading" className="stats">
+    <section id={STATS_SECTION.id} aria-labelledby="stats-heading" className="stats" data-home-live="stats">
       <Container className="py-24 md:py-32">
         <SectionHeading id="stats-heading" eyebrow={STATS_SECTION.eyebrow} placeholder={mode === "placeholder"}>
           {STATS_SECTION.heading}

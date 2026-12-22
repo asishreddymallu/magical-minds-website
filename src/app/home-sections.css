@@ -481,10 +481,58 @@
     }
   }
 
-  /* ---- Testimonials: a scroll-snap row, deeper in the middle ---- */
+  /* ---- Testimonials: a scroll-snap row; the card at the heading's left edge is the active one ---- */
 
   .testimonials {
     --card-w: min(82vw, 26rem);
+    /*
+     * Where the active card rests in the full-width scroller: the heading's left edge, which is
+     * page-container's (globals.css: a centred max-w-7xl with fluid padding). Used in the scroller and
+     * its row, so `100%` is the scroller's width.
+     */
+    --row-start: calc(max(0px, (100% - var(--container-7xl)) / 2) + max(clamp(1.25rem, 5vw, 4rem), env(safe-area-inset-left)));
+    /* What a card resting there leaves over on the right: the last card can rest there too. */
+    --row-end: calc(100% - var(--row-start) - var(--card-w));
+  }
+
+  /* The heading, with the carousel's controls on its right, or under it where there is no room. */
+  .testimonials-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+
+  /*
+   * The slot the home chunk fills with Pause, Previous and Next (live/carousel.ts; buttons 52px, 48px
+   * from 768px). Kept at their size wherever scripts run, so they arrive without moving anything;
+   * under reduced motion there is no Pause. The buttons and their gap are in px, so the three stay one
+   * row inside a phone's column at twice the text size (DESIGN.md, "Forced colours and larger text").
+   */
+  .testimonial-controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  @media (scripting: enabled) {
+    .testimonial-controls {
+      min-width: calc(3 * 52px + 2 * 8px);
+      min-height: 52px;
+
+      @media (prefers-reduced-motion: reduce) {
+        min-width: calc(2 * 52px + 8px);
+      }
+
+      @media (width >= 48rem) {
+        min-width: calc(3 * 48px + 2 * 8px);
+        min-height: 48px;
+
+        @media (prefers-reduced-motion: reduce) {
+          min-width: calc(2 * 48px + 8px);
+        }
+      }
+    }
   }
 
   /* Room above and below for the cards' shadows and for a side card's lift. */
@@ -494,6 +542,7 @@
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
+    scroll-padding-inline-start: var(--row-start);
     scrollbar-width: thin;
 
     /* Full width, so an outside ring would be half off the screen: draw it inside, where the padding keeps it off the cards. */
@@ -502,20 +551,20 @@
     }
   }
 
-  /* The first and last card can reach the centre: the padding is half of what the card leaves over. */
+  /* At rest the first card lines up with the heading, and each card snaps to that same edge. */
   .testimonial-row {
     display: flex;
     gap: 1.25rem;
     width: max-content;
     margin: 0;
-    padding: 0 max(1.25rem, calc((100% - var(--card-w)) / 2));
+    padding: 0 var(--row-end) 0 var(--row-start);
     list-style: none;
   }
 
   .testimonial {
     display: flex;
     flex: 0 0 var(--card-w);
-    scroll-snap-align: center;
+    scroll-snap-align: start;
   }
 
   .testimonial-pair {
@@ -561,22 +610,25 @@
   }
 
   /*
-   * Depth: a card scales and fades as it leaves the middle of the scroller, on the scroller's own
-   * inline timeline (cover: 50% is dead centre). The ends are 0.9 and 0.7, so a side card's text
-   * stays above 4.5:1 on ivory. From 1024px, and not on low-end devices, it blurs by 2px as well.
-   * Not in forced colours: the dimming and the blur would stay on while the cards' white is gone.
+   * Depth: a card scales and fades as it leaves the active card's place, on the scroller's own inline
+   * timeline. The timeline's view is inset to that place, one card wide at the heading's edge, so 50%
+   * of `cover` is a card resting there; its neighbours are a card and a gap away, past 0% and 100%.
+   * The ends are 0.9 and 0.7, so a side card's text stays above 4.5:1 on ivory. From 1024px, and not
+   * on low-end devices, it blurs by 2px as well. Not in forced colours: the dimming and the blur
+   * would stay on while the cards' white is gone. The figure carries it, not the list item: a snap
+   * target's area is its scaled box, so a scaled item would snap a few pixels past the heading's edge.
    */
   @media (prefers-reduced-motion: no-preference) and (not (forced-colors: active)) {
     @supports (animation-timeline: view(inline)) {
-      .testimonial-row > .testimonial {
+      .testimonial-row .testimonial-card {
         animation: testimonial-depth linear both;
-        animation-timeline: view(inline);
+        animation-timeline: view(inline var(--row-start) var(--row-end));
         animation-range: cover;
       }
     }
 
     @supports (animation-timeline: view(inline)) and (width >= 64rem) {
-      html:not([data-low-end]) .testimonial-row > .testimonial {
+      html:not([data-low-end]) .testimonial-row .testimonial-card {
         animation-name: testimonial-depth-blur;
       }
     }

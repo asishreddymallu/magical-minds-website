@@ -6,7 +6,7 @@ import { Loader } from "@/components/loader/Loader";
 import { LOADER_HEAD_SCRIPT } from "@/components/loader/loader-script";
 import { Navbar } from "@/components/layout/Navbar";
 import { SkipLink } from "@/components/layout/SkipLink";
-import { WhatsAppButton } from "@/components/layout/WhatsAppButton";
+import { FloatingActions } from "@/components/layout/FloatingActions";
 import { AppProviders } from "@/components/providers/AppProviders";
 import { SITE_NAME } from "@/content/site";
 import { DEVICE_HEAD_SCRIPT } from "@/lib/device/device-script";
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#faf8f3",
   colorScheme: "light",
-  // Lets the page use the whole screen so env(safe-area-inset-*) is real (navbar, WhatsApp button, footer).
+  // Lets the page use the whole screen so env(safe-area-inset-*) is real (navbar, floating actions, footer).
   viewportFit: "cover",
 };
 
@@ -61,7 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Loader />
           <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
           {children}
-          <WhatsAppButton />
+          <FloatingActions />
         </AppProviders>
       </body>
     </html>

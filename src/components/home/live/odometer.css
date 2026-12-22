@@ -1,0 +1,51 @@
+/*
+ * The odometer (odometer.ts; docs/PLAN.md Phase 6, 6c). While a stat rolls, its own text stays where
+ * it is, unpainted, and screen readers read it as ever; the rolling copy lies over it, hidden from
+ * them, in the same font and the same lines, so nothing moves. Each rolling cell, a digit or a
+ * separator, keeps the box and the baseline of its final glyph (`hold`, unpainted) while a strip of
+ * glyphs, one a line (a blank line before the count reaches it), slides up behind a clip.
+ * `clip-path`, not `overflow`, so the inline-block keeps its text baseline.
+ */
+@layer components {
+  /* The chunk's styles are in: odometer.ts waits for this before it sets anything up. */
+  .stats {
+    --odometer: 1;
+  }
+
+  .odometer-rolling {
+    position: relative;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .odometer {
+    position: absolute;
+    inset: 0;
+    -webkit-text-fill-color: currentcolor;
+  }
+
+  .odometer-digit,
+  .odometer-separator {
+    display: inline-block;
+    position: relative;
+    clip-path: inset(0);
+  }
+
+  /*
+   * A comma's tail hangs below the line box (the stats' `line-height: 1`), so a separator's window
+   * reaches 0.15em lower. Nothing else shows there: its strip holds a blank line and the comma, and
+   * until the comma slides in, it waits a whole line lower.
+   */
+  .odometer-separator {
+    clip-path: inset(0 0 -0.15em);
+  }
+
+  .odometer-hold {
+    visibility: hidden;
+  }
+
+  .odometer-strip {
+    position: absolute;
+    inset: 0 0 auto;
+    white-space: pre;
+  }
+}

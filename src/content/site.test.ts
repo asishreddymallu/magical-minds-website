@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { CONTACT, FOOTER_LINKS, NAV_LINKS, SOCIAL_LINKS, WHATSAPP } from "./site";
+import { HERO } from "./home";
+import { JOURNEY_END } from "./journey";
+import { CONTACT, DEMO_CTA, FOOTER_LINKS, NAV_LINKS, SOCIAL_LINKS, WHATSAPP } from "./site";
 
 describe("site content", () => {
   it("lists the navbar links in the order DESIGN.md gives", () => {
@@ -22,6 +24,12 @@ describe("site content", () => {
 
   it("adds the FAQ page to the footer links, so all seven routes are reachable", () => {
     expect(FOOTER_LINKS.map((link) => link.href)).toEqual([...NAV_LINKS.map((link) => link.href), "/faq"]);
+  });
+
+  it("sends the phone demo pill where the hero and the end of the Journey send theirs", () => {
+    expect(DEMO_CTA).toEqual({ label: "Book a free demo", href: "/contact" });
+    expect(HERO.primaryCta).toEqual(DEMO_CTA);
+    expect(JOURNEY_END.primaryCta).toEqual(DEMO_CTA);
   });
 
   it("uses the friendly pre-filled WhatsApp message", () => {

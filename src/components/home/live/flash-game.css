@@ -302,6 +302,15 @@
     }
   }
 
+  /*
+   * While the answer field has focus the floating actions step aside (DESIGN.md §8, docs/PLAN.md
+   * D15): on a phone the keyboard is up and the bar would sit over Check. `visibility` also takes
+   * them out of the Tab order until the field lets go.
+   */
+  :root:has(.flash-input:focus) .floating-actions {
+    visibility: hidden;
+  }
+
   /* A line of its own under the field, always there, so a hint moves nothing. */
   .flash-hint {
     flex-basis: 100%;

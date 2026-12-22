@@ -25,6 +25,7 @@ import { flashBeats, playBeats, type Cancel, type FlashBeat } from "@/lib/flash/
 import { burstStars, starFlight } from "@/lib/journey/burst";
 import { answerSettleTimes } from "@/lib/journey/progress";
 import { scrambleFrame } from "@/lib/motion/scramble";
+import { h, whenStyled } from "./dom";
 
 /**
  * Button.tsx's classes (DESIGN.md §8), copied so the chunk does not bring Button's motion library.
@@ -39,9 +40,6 @@ export const SECONDARY_CLASSES = `${BUTTON_CLASSES} border-2 border-navy-800 tex
 
 /** flash-game.css sets it on the stage: the game goes in only once its styles apply. */
 export const STYLED_PROPERTY = "--flash-game";
-/** How often, and how long, to look for those styles before leaving the sample be (ms). */
-const STYLE_POLL_MS = 50;
-export const STYLE_WAIT_MS = 10_000;
 /** The star burst flies this much further than a Journey badge's: the display is far bigger. */
 const BURST_SPREAD = 2.2;
 
@@ -51,18 +49,6 @@ const PACE_HINT_ID = "flash-pace-hint";
 
 /** Choosing a speed, or a round: flashing, waiting for the total, or showing the result. */
 export type FlashState = "settings" | "flash" | "answer" | "result";
-
-/** An element with these attributes and children. */
-function h<Tag extends keyof HTMLElementTagNameMap>(
-  tag: Tag,
-  attributes: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[Tag] {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  element.append(...children);
-  return element;
-}
 
 interface SettingsParts {
   readonly screen: HTMLElement;
@@ -415,27 +401,6 @@ export class FlashGame {
 }
 
 /**
- * Calls `then` once flash-game.css applies to `stage`, at once or as the stylesheet arrives, or
- * `giveUp` after STYLE_WAIT_MS. The returned function stops looking.
- */
-function whenStyled(stage: HTMLElement, then: () => void, giveUp: () => void): Cancel {
-  let waited = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const look = () => {
-    if (getComputedStyle(stage).getPropertyValue(STYLED_PROPERTY) !== "") {
-      then();
-    } else if (waited >= STYLE_WAIT_MS) {
-      giveUp();
-    } else {
-      waited += STYLE_POLL_MS;
-      timer = setTimeout(look, STYLE_POLL_MS);
-    }
-  };
-  look();
-  return () => clearTimeout(timer);
-}
-
-/**
  * Builds the game into `panel` (FlashGameShell's flash card) and swaps it in for the sample once its
  * styles apply. A visitor already in the sample (the details' summary has focus) carries on at the
  * game's speeds. Returns the undo: the sample is back as the server drew it.
@@ -445,19 +410,27 @@ export function setupFlashGame(panel: HTMLElement, report: (error: unknown) => v
   const sample = stage?.querySelector(".flash-sample");
   if (!stage || !sample) throw new Error("The flash card has no stage for the game.");
   const game = new FlashGame();
+  const putBack = () => {
+    game.revert();
+    stage.removeAttribute("data-ready");
+  };
   const stopWaiting = whenStyled(
     stage,
+    STYLED_PROPERTY,
     () => {
       const wasInSample = sample.contains(document.activeElement);
       stage.append(game.element);
       stage.setAttribute("data-ready", "");
       if (wasInSample) game.focusSettings();
     },
-    () => report(new Error("The flash game's styles did not load; the sample round stays.")),
+    // No styles, or a swap that failed partway: the sample round stays.
+    (error) => {
+      putBack();
+      report(error);
+    },
   );
   return () => {
     stopWaiting();
-    game.revert();
-    stage.removeAttribute("data-ready");
+    putBack();
   };
 }

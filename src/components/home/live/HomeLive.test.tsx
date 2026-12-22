@@ -6,10 +6,26 @@
  */
 import { cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlashGameShell } from "@/components/home/FlashGameShell";
+import { Stats } from "@/components/home/Stats";
+import { Testimonials } from "@/components/home/Testimonials";
+import { STATS } from "@/content/stats";
+import { TESTIMONIALS } from "@/content/testimonials";
+import { STYLED_PROPERTY as CAROUSEL_STYLED } from "./carousel";
 import { STYLED_PROPERTY } from "./flash-game";
 import HomeLive from "./HomeLive";
+import { STYLED_PROPERTY as ODOMETER_STYLED } from "./odometer";
+
+const STYLED = new Set([STYLED_PROPERTY, ODOMETER_STYLED, CAROUSEL_STYLED]);
+
+/** Enough of an IntersectionObserver for the odometer and the carousel to set up in jsdom. */
+class QuietObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 vi.mock("@/components/journey/live/star-burst", () => ({ burst: vi.fn(), clearBursts: vi.fn() }));
 
@@ -21,7 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   // jsdom applies no stylesheets: the game's styles "apply" at once.
   vi.spyOn(window, "getComputedStyle").mockImplementation(
-    () => ({ getPropertyValue: (name: string) => (name === STYLED_PROPERTY ? "1" : ""), scrollPaddingTop: "0px" }) as unknown as CSSStyleDeclaration,
+    () => ({ getPropertyValue: (name: string) => (STYLED.has(name) ? "1" : ""), scrollPaddingTop: "0px" }) as unknown as CSSStyleDeclaration,
   );
 });
 
@@ -60,6 +76,31 @@ describe("HomeLive", () => {
     render(<HomeLive />);
     expect(reportError).toHaveBeenCalledOnce();
     expect(shell.container.innerHTML).toBe('<div data-home-live="flash"><p>Sample</p></div>');
+  });
+
+  it("sets up the stats and the testimonials beside the game, and undoes all three when it goes", () => {
+    vi.stubGlobal("IntersectionObserver", QuietObserver);
+    const shell = render(<FlashGameShell />);
+    const sections = document.createElement("div");
+    sections.innerHTML = renderToStaticMarkup(
+      <>
+        <Stats content={STATS} mode="placeholder" />
+        <Testimonials content={TESTIMONIALS} mode="placeholder" />
+      </>,
+    );
+    document.body.append(sections);
+    const statsBefore = sections.querySelector(".stats")!.innerHTML;
+    const live = render(<HomeLive />);
+
+    expect(shell.container.querySelector(".flash-game")).not.toBeNull();
+    expect(sections.querySelectorAll(".testimonial-controls button")).toHaveLength(3);
+
+    live.unmount();
+    expect(shell.container.querySelector(".flash-game")).toBeNull();
+    expect(sections.querySelector(".testimonial-controls")!.childNodes).toHaveLength(0);
+    expect(sections.querySelector(".stats")!.innerHTML).toBe(statsBefore);
+    expect(reportError).not.toHaveBeenCalled();
+    sections.remove();
   });
 
   it("does nothing on a page without the card", () => {

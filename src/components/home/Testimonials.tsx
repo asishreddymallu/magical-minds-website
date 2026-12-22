@@ -37,12 +37,14 @@ function Card({ testimonial }: { testimonial: Testimonial }) {
 }
 
 /**
- * Parent testimonials (docs/PLAN.md, Phase 6, D22). Three or more make a carousel: a scroll-snap row
- * in a focusable, labelled scroller, so the arrow keys, a swipe or a trackpad move it with no JS.
- * Where the browser has scroll-driven animations, the cards beside the centred one are smaller (and
- * blurred on large screens) as a CSS timeline on the scroller (home-sections.css); the controls and
- * the gentle auto-advance with its pause button come in 6c. One or two testimonials sit side by
- * side instead. Left out unless published (or a build that shows placeholders: publish.ts).
+ * Parent testimonials (docs/PLAN.md, Phase 6, D20, D22). Three or more make a carousel: a scroll-snap
+ * row in a focusable, labelled scroller, so the arrow keys, a swipe or a trackpad move it with no JS.
+ * At rest the first card lines up with the heading; where the browser has scroll-driven animations,
+ * the cards beside that one are smaller (and blurred on large screens) as a CSS timeline on the
+ * scroller (home-sections.css). The home chunk (`data-home-live`, live/carousel.ts) puts Pause,
+ * Previous and Next in the slot beside the heading, which is kept at their size wherever scripts run,
+ * and before the row, so Pause comes first in the tab order. One or two testimonials sit side by side
+ * instead, with no controls. Left out unless published (or a build that shows placeholders: publish.ts).
  */
 export function Testimonials({ content, mode }: TestimonialsProps) {
   if (mode === "hidden") return null;
@@ -50,11 +52,17 @@ export function Testimonials({ content, mode }: TestimonialsProps) {
   const cards = content.items.map((testimonial) => <Card key={testimonial.quote} testimonial={testimonial} />);
 
   return (
-    <section id={TESTIMONIALS_SECTION.id} aria-labelledby="testimonials-heading" className="testimonials pb-24 md:pb-32">
-      <Container className="pt-24 md:pt-32">
+    <section
+      id={TESTIMONIALS_SECTION.id}
+      aria-labelledby="testimonials-heading"
+      className="testimonials pb-24 md:pb-32"
+      data-home-live={carousel ? "testimonials" : undefined}
+    >
+      <Container className="testimonials-head pt-24 md:pt-32">
         <SectionHeading id="testimonials-heading" eyebrow={TESTIMONIALS_SECTION.eyebrow} placeholder={mode === "placeholder"}>
           {TESTIMONIALS_SECTION.heading}
         </SectionHeading>
+        {carousel ? <div className="testimonial-controls" /> : null}
       </Container>
       {carousel ? (
         <div role="group" aria-label={TESTIMONIALS_SECTION.regionLabel} tabIndex={0} className="testimonial-scroller">

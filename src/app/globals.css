@@ -103,8 +103,11 @@
     color: var(--color-ink);
     /* The navbar is fixed (about 5rem tall with its gap): keyboard focus and #anchors stop below it. */
     scroll-padding-top: 6rem;
-    /* The WhatsApp button floats bottom-right (56px tall): a control scrolled to the bottom edge stops above it. */
-    scroll-padding-bottom: 5.5rem;
+    /*
+     * The floating actions sit bottom-right, 3.5rem tall, above the safe area (as they are placed):
+     * a control scrolled to the bottom edge, or given focus there, stops 1rem above them.
+     */
+    scroll-padding-bottom: calc(4.5rem + max(1rem, env(safe-area-inset-bottom)));
   }
 
   body {
@@ -220,6 +223,99 @@
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
       }
+    }
+  }
+}
+
+/*
+ * Floating actions (FloatingActions.tsx; DESIGN.md §8, "Sticky demo bar"), bottom-right above the
+ * safe area. On phones, a "Book a free demo" pill beside the round WhatsApp button, both 56px tall;
+ * from 768px the WhatsApp button alone, with its label, and alone too on a screen under 30rem tall.
+ * The styles are here rather than in the component's classes because the component loads before
+ * `load` on every page (docs/PLAN.md D16). Heights are in rem, so at a larger text size the pill
+ * grows to two lines instead of spilling.
+ */
+@layer components {
+  .floating-actions {
+    position: fixed;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    max-width: calc(100% - 2rem);
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* 56px tall; the WhatsApp button, its 28px icon alone, is a 56px circle. */
+  .floating-action {
+    display: inline-flex;
+    min-width: 3.5rem;
+    min-height: 3.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+    border: 2px solid var(--color-navy-800);
+    border-radius: 9999px;
+    background-color: var(--color-gold);
+    box-shadow: var(--shadow-soft);
+    color: var(--color-navy-950);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    transition-property: color, background-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out-expo);
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--color-gold-soft);
+      }
+    }
+
+    /*
+     * The actions float over ivory, photos and the Journey's night sky alike, so the ring has two
+     * tones: white beside the button, navy outside it. One of them always stands out (WCAG 1.4.11).
+     */
+    &:focus-visible {
+      outline-color: var(--color-navy-950);
+      box-shadow:
+        0 0 0 3px var(--color-white),
+        var(--shadow-soft);
+    }
+  }
+
+  /*
+   * The pill's press is here, not in Motion like the WhatsApp button's: the same dip, with no JS
+   * before `load` (D16). Under reduced motion it is instant, as every transition is.
+   */
+  .floating-demo {
+    padding-inline: 1.25rem;
+    transition-property: color, background-color, transform;
+
+    &:active {
+      transform: scale(0.95);
+    }
+  }
+
+  @media (width >= 48rem) {
+    .floating-action {
+      padding-inline: 1.25rem;
+    }
+
+    .floating-demo {
+      display: none;
+    }
+  }
+
+  /*
+   * A short screen (a phone on its side, a page zoomed in) keeps the round WhatsApp button alone, so
+   * the bar and the navbar never take much of what is left of it (DESIGN.md §8).
+   */
+  @media (height < 30rem) {
+    .floating-demo {
+      display: none;
     }
   }
 }
@@ -471,10 +567,10 @@
    * The rail (the badge's width; the gold line runs through its centre) and its gap are decoration, so
    * they are in px and keep their size when the visitor enlarges text: in rem, 200% text on a 320px
    * phone left the sum 120px, and its answer ran off the screen.
-   * Below 1024px a level keeps clear of the floating WhatsApp button (WhatsAppButton.tsx: 3.5rem tall,
-   * 1rem or the safe area above the bottom) with 1rem to spare. A level rests with its bottom at the
-   * screen's bottom (a link lands it there too: it is a screen tall), so there the button sits in this
-   * padding, under no abacus and no sum.
+   * Below 1024px a level keeps clear of the floating actions (FloatingActions.tsx: 3.5rem tall, 1rem
+   * or the safe area above the bottom; below 768px the demo pill beside the WhatsApp button) with 1rem
+   * to spare. A level rests with its bottom at the screen's bottom (a link lands it there too: it is a
+   * screen tall), so there the actions sit in this padding, under no abacus and no sum.
    */
   .journey {
     --journey-rail: 44px;

@@ -213,12 +213,13 @@ test.describe("the sections, with their stand-ins showing", () => {
       await expect(page.locator("#testimonials .testimonial blockquote").first()).toBeVisible();
     });
 
-    test("is deeper in the middle: the cards beside the centred one step back", async ({ page }) => {
+    test("has depth: the cards beside the active one step back", async ({ page }) => {
       await page.goto("/");
       await waitForReady(page);
       await scrollToTopOf(page, "testimonials");
       await page.waitForTimeout(500);
-      const opacities = await page.locator("#testimonials .testimonial").evaluateAll((cards) => cards.map((card) => Number(getComputedStyle(card).opacity)));
+      // The figure carries the depth (a scaled list item would snap past the heading's edge).
+      const opacities = await page.locator("#testimonials .testimonial-card").evaluateAll((cards) => cards.map((card) => Number(getComputedStyle(card).opacity)));
       expect(Math.min(...opacities), "a card steps back").toBeLessThan(0.95);
       expect(Math.max(...opacities), "a card is whole").toBeGreaterThan(0.99);
     });
@@ -230,7 +231,7 @@ test.describe("the sections, with their stand-ins showing", () => {
         await page.goto("/");
         await waitForReady(page);
         await scrollToTopOf(page, "testimonials");
-        const opacities = await page.locator("#testimonials .testimonial").evaluateAll((cards) => cards.map((card) => Number(getComputedStyle(card).opacity)));
+        const opacities = await page.locator("#testimonials .testimonial-card").evaluateAll((cards) => cards.map((card) => Number(getComputedStyle(card).opacity)));
         expect(new Set(opacities)).toEqual(new Set([1]));
       });
     });
@@ -259,12 +260,11 @@ test.describe("the sections, with their stand-ins showing", () => {
       await waitForReady(page);
       await scrollToTopOf(page, "testimonials");
       await page.waitForTimeout(500);
-      // The list items carry the depth (opacity, blur); the figure inside each carries the edge.
-      const cards = await page.locator("#testimonials .testimonial").evaluateAll((items) =>
-        items.map((item) => {
-          const depth = getComputedStyle(item);
-          const edge = getComputedStyle(item.querySelector(".testimonial-card")!);
-          return { opacity: Number(depth.opacity), filter: depth.filter, edgeStyle: edge.outlineStyle, edgeWidth: parseFloat(edge.outlineWidth), edgeColor: edge.outlineColor };
+      // The figure in each list item carries both the depth (opacity, blur) and the edge.
+      const cards = await page.locator("#testimonials .testimonial-card").evaluateAll((figures) =>
+        figures.map((figure) => {
+          const style = getComputedStyle(figure);
+          return { opacity: Number(style.opacity), filter: style.filter, edgeStyle: style.outlineStyle, edgeWidth: parseFloat(style.outlineWidth), edgeColor: style.outlineColor };
         }),
       );
       expect(cards.length).toBeGreaterThan(0);

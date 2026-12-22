@@ -38,6 +38,9 @@ export const CONTACT = {
   emailHref: "mailto:hello@example.com",
 } as const;
 
+/** The demo call to action. On phones the floating bar (FloatingActions) carries it on every page. */
+export const DEMO_CTA = { label: "Book a free demo", href: "/contact" } as const;
+
 export const WHATSAPP = {
   /** PLACEHOLDER: full international number, digits only (country code first). */
   number: "910000000000",

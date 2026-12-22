@@ -350,8 +350,8 @@ test.describe("the static Journey on a 320px phone at 200% text", () => {
   });
 });
 
-test.describe("the floating WhatsApp button beside a resting level", () => {
-  test.skip(({ isMobile }) => !isMobile, "Phones and tablets (below 1024px), where a level keeps clear of it");
+test.describe("the floating actions beside a resting level", () => {
+  test.skip(({ isMobile }) => !isMobile, "Phones and tablets (below 1024px), where a level keeps clear of them");
 
   const SCREENS = [
     { width: 320, height: 568 },
@@ -360,12 +360,12 @@ test.describe("the floating WhatsApp button beside a resting level", () => {
     { width: 768, height: 1024 },
   ];
 
-  /** The parts of a level the button covers: its abacus, its written sum or its answer. */
+  /** The parts of a level the actions cover (below 768px the demo pill too): its abacus, its written sum or its answer. */
   const covered = (page: Page, id: string) =>
     page.evaluate((target) => {
-      const button = document.querySelector("[data-whatsapp-button]");
-      if (!button) return null;
-      const box = button.getBoundingClientRect();
+      const actions = document.querySelector("[data-floating-actions]");
+      if (!actions) return null;
+      const box = actions.getBoundingClientRect();
       const level = document.getElementById(target)!;
       const parts = [level.querySelector(".journey-abacus"), level.querySelector(".journey-sum > [aria-hidden='true']"), level.querySelector("[data-answer]")];
       return parts.flatMap((part) =>
@@ -383,13 +383,13 @@ test.describe("the floating WhatsApp button beside a resting level", () => {
       let shown = 0;
       for (const level of LEVELS) {
         await scrollToRest(page, level.slug);
-        // The button keeps out of CTA zones, which may touch the first and last levels' edges.
+        // The actions keep out of CTA zones, which may touch the first and last levels' edges.
         await page.waitForTimeout(150);
         if ((await covered(page, level.slug)) === null) continue;
         shown += 1;
         await expect.poll(() => covered(page, level.slug), { message: level.name }).toEqual([]);
       }
-      expect(shown, "levels resting with the button on screen").toBeGreaterThanOrEqual(LEVELS.length - 2);
+      expect(shown, "levels resting with the actions on screen").toBeGreaterThanOrEqual(LEVELS.length - 2);
     });
   }
 });
