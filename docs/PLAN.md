@@ -12,8 +12,8 @@
 | 3 | Loader | done |
 | 4 | Home hero and 3D abacus | done |
 | 5 | The Journey | done (5a–5d) |
-| 6 | Other home sections | in progress: 6a done (388c26c); 6b done (939bb69); 6c done (2026-12-21, not committed) |
-| 7 | Inner pages | pending |
+| 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
+| 7 | Inner pages | in progress: planned 2026-12-22; 7a built 2026-12-22, not committed |
 | 8 | Book-a-demo form | pending |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
@@ -1654,13 +1654,244 @@ Left as they are, with the reason:
 - *Hydration at 4× CPU* is two long frames after `load` (64–119 ms), the same in 6b.
 - *JS before `load`* is 262.09 KB against D16's 262.6 KB cap: 521 B of room, where a rebuild moves it by a few bytes.
 
-## Phase 7: Inner pages (Medium)
+## Phase 7: Inner pages (Medium–High; four parts, 7a–7d)
 
-**Files:** `src/app/{about,programs,competitions,gallery,faq,contact}/page.tsx` with metadata; `src/content/faq.ts`, `programs.ts`, `competitions.ts`, `about.ts`; `src/components/pages/` `LevelDetail.tsx`, `FaqAccordion.tsx`, `WinnersGrid.tsx`, `InfiniteGallery.tsx`, `ContactChannels.tsx`; `src/app/sitemap.ts`, `robots.ts`, `opengraph-image.tsx`, `not-found.tsx`; FAQ JSON-LD.
+The six inner pages (`/about`, `/programs`, `/competitions`, `/gallery`, `/faq`, `/contact`), plus `/privacy` and `/terms`, the 404, and the site-wide SEO files. The Book-a-demo form is Phase 8: `/contact` gets the channels now and a reserved slot for the form. Planned 2026-12-22; the decisions below were approved the same day.
 
-**Risks:** real copy missing; `/gallery` image weight.
+### What shaped this plan
 
-**Verify:** screenshots of all six routes; nav smoke tests; sitemap lists every route.
+1. **Inner pages already fetch about 250 KB of JS before `load`** against the home page's 262 KB: the same scripts minus two home-only chunks (about 12.5 KB). GSAP with ScrollTrigger is a 48 KB chunk on every route, there only because `SmoothScroll.tsx` and `RouteChangeReset.tsx` in the root layout import it. Moving it out (D23) brings inner pages to about 210 KB.
+2. **Unconfirmed content already reaches a production build.** The phone, email, WhatsApp and social placeholders in `site.ts` show in the footer, the floating button and the mobile menu; the per-level copy and sums in `levels.ts` show on the home Journey. Phase 6's gate never covered them. `/contact` and `/programs` would widen that (D25, D26).
+3. **The first-visit loader shows on any route,** so a parent landing on `/faq` from a search waits up to 2.5 s (D29).
+4. **Confirmed facts carry most pages:** Latha is the only teacher; classes are online, twice a week, in numbered batches; the eight levels' names (`src/content/levels.ts`); the academy runs its own institute-wide competitions across batches, with Senior and Junior categories, practice papers and extra classes for registered students, and an offline exam; students and parents log in to the portal. They are plain copy, not gated, so About, Programs and Competitions are never empty. Everything else (bio, per-level skills and ages, FAQ answers, winners, fees, contact details, photos) lives in `src/content` behind the publish gate.
+5. **Reusable pieces exist:** `SectionHeading`, `MarkerHighlight` and the rise CSS are global; `LevelAbacus`, the badges and the scenes render on the server once the Journey's sprite (`JourneySprite`) is on the page; the 404 exists; the `/dev/*` routes 404 in production; the Outfit WOFF files in `scripts/fonts/` work for generated Open Graph images.
+
+### Decisions (approved)
+
+These continue the numbering after Phase 6's D13–D22.
+
+- **D23. GSAP leaves the shared layout.** The GSAP ticker bridge and the ScrollTrigger refresh after a route change move into a home-only `HomeScrollBridge`; elsewhere Lenis runs on its own animation frames. The scroll feels the same everywhere. Home must stay within D16's 262.6 KB. Rejected: leaving it (inner pages about 250 KB), and dropping Lenis from inner pages too (about 192 KB, a different scroll feel per page).
+- **D24. A page with nothing published** (only Gallery and FAQ can be) renders a short, true stub, is `noindex`, stays out of the sitemap, and its nav and footer links are hidden in production. Rejected: a stub with its link kept; a 404.
+- **D25. Contact channels are gated everywhere** (footer, floating WhatsApp button, mobile menu, `/contact`): production leaves out any channel that is not real, so there is no WhatsApp button until a number arrives. And a launch scan: the published-build check fails on the placeholder number's `00000` and on `example.com`.
+- **D26. Levels on `/programs`:** each level shows its name, badge, scene and the sample sum as "a sum like this", as the home Journey already does; skills, age guidance and how long a level takes are gated per level. The home Journey is not changed in Phase 7; its per-level line is revisited when the syllabus arrives.
+- **D27. At most one marker phrase per inner page,** on an h2 (the H1 is in place at first paint). DESIGN.md §6's "Marker highlight" row says so.
+- **D28. The lightbox** changes no URL, and the gallery has no filters (8–16 photos).
+- **D29. The first-visit loader shows on the home page only.** Inner pages are where search and shared links land.
+- **D30. Gallery large size:** an `xl` variant at 1,600 px on the long side, AVIF ≤ 160 KB and WebP ≤ 240 KB, from the same encoder.
+- **D31. FAQ answers are gated** one by one, even those drafted from the confirmed facts, until the academy signs off the wording.
+- **D32. `/privacy` and `/terms` are gated:** production answers 404 until they are approved, and a launch check makes Phase 8's form depend on them being published.
+- **D33. Fees** are the academy's call; the FAQ's fees question stays gated until they decide.
+
+### How the gate works on a page
+
+- A page is built from sections, each through Phase 6's `sectionMode()` (published, placeholder or hidden).
+- A **page status** follows from its sections: `full` or `partial` (some real content is published: indexed, in the sitemap) or `stub` (nothing beyond the confirmed facts, or nothing at all: D24).
+- `check-published-build.mjs` reads every route's HTML, RSC payload and segments, plus `sitemap.xml` and `robots.txt`, with a proof string per route so an empty route cannot pass, and fails on a stand-in marker or a placeholder contact detail.
+
+### Pages (each top to bottom; ivory; the H1 in place at first paint as the LCP element; h2s rise as on the home page; at most one marker; each ends in a CTA zone)
+
+- **`/about`:** intro, H1 "Every class, taught by Latha" and a line on the online batches → Latha's story (gated: portrait 5 columns, story 7) → how classes run (confirmed: a drawn week strip with two class days marked, the exact days gated; the numbered batches and the one teacher in prose, not cards) → our approach (gated, in the academy's words) → CTA.
+- **`/programs`:** intro → a level index (the eight badges as in-page links; a scroll-snap row on phones) → eight level rows in their Journey skies, ivory to navy-950, still (badge, "Level N", name, scene art, the sample sum beside a server `LevelAbacus` at its answer, "a sum like this"; gated per level: skills, age guidance, duration) → class format, short → CTA.
+- **`/competitions`:** intro, "Our own competitions, across every batch" → how it works (confirmed: register → practice papers → extra classes → exam day, offline; four stops on a short golden path) → Senior and Junior (named; age cut-offs gated) → past winners (gated: a ledger by year, then category, under gold rules) → next competition (gated, optional) → CTA.
+- **`/gallery`:** intro → a justified-rows grid in pure CSS (each photo its own shape, rows one height, no crop, no bento; `<picture>` from `encode:gallery`, sized, lazy, the average colour behind) → a lightbox in a native `<dialog>` (`showModal`: Escape and the focus trap; focus back to the thumbnail; arrow keys; Previous and Next round the ends; a polite "3 of 12"; swipe on phones by pointer events, vertical ignored; Lenis stopped while open; no slide under reduced motion), its code a lazy chunk after `load`; without JS each thumbnail links to its large WebP → CTA.
+- **`/faq`:** intro → groups under h2s (classes, levels, competitions, joining, online set-up), each question a native `<details>` with an id, gated one by one → "Still wondering?" (WhatsApp, Contact). JSON-LD `FAQPage` from the published questions only, the same strings the page shows, `<` escaped; none published, no script. Google now shows FAQ rich results for few sites, so this is cheap rather than valuable.
+- **`/contact`:** intro, "Say hello" → the form's slot (`id="book-demo"`, a CTA zone, its grid area reserved for Phase 8; until then it holds the main way to book, "Message us on WhatsApp to book a free demo"; `DEMO_CTA` goes to `/contact#book-demo`) → channels (WhatsApp, phone, email, socials; each gated; reply hours gated) → "Already a student?" Login → no map (the classes are online).
+- **`/privacy`, `/terms`:** plain-language drafts, gated (D32), marked "Draft, under review: not legal advice". Privacy covers what Phase 8's form collects (a parent's name and phone, the child's age), why, who sees it, how long it is kept and how to have it deleted, and flags for review that India's DPDP Act 2023 asks for verifiable parental consent for children's data. The footer links to them once published.
+- **404:** the current copy, with links to the published pages and WhatsApp; status 404.
+- **Every page:** title and description from one page registry; canonical, Open Graph, `summary_large_image`; a generated `opengraph-image` per route (1200×630, navy sky, logo, Outfit title, built at build time) with alt text. `robots.ts`: allow all in production, disallow all on previews. `sitemap.ts`: `full` and `partial` pages only.
+
+### Files
+
+| File | Action | Part |
+|---|---|---|
+| `providers/SmoothScroll.tsx`, `RouteChangeReset.tsx` | UPDATE: no GSAP; Lenis on its own frames | 7a |
+| `home/HomeScrollBridge.tsx` (in `app/page.tsx`) | NEW | 7a |
+| `app/(pages)/layout.tsx`, `pages.css`; the six routes move under `(pages)/` (URLs unchanged) | NEW, MOVE | 7a |
+| `content/pages.ts`, `lib/content/page-status.ts`, `lib/seo/metadata.ts`, `lib/seo/og-image.tsx` (+tests) | NEW | 7a |
+| `app/robots.ts`, `sitemap.ts`, `opengraph-image.tsx` (root and each route) | NEW | 7a |
+| `app/not-found.tsx`, `content/site.ts`, `Footer`, `NavLinks`, `MobileMenu*`, `FloatingActions`, `loader-script.ts` | UPDATE | 7a |
+| `pages/PageIntro.tsx`, `pages/ComingSoon.tsx` (replaces `PlaceholderPage`); `PlaceholderBadge` to `ui/` | NEW, MOVE | 7a |
+| `scripts/check-published-build.mjs` (+test) | UPDATE | 7a |
+| `tests/e2e/pages-helpers.ts`, `seo.spec.ts`, `budgets.spec.ts` | NEW, UPDATE | 7a |
+| `content/about.ts`, `programs.ts`, `competitions.ts` (+tests) | NEW | 7b |
+| `pages/about/*`, `pages/programs/{LevelIndex,LevelRow}.tsx`, `pages/competitions/{CompetitionPath,Categories,WinnersList}.tsx` | NEW | 7b |
+| `content/faq.ts`, `legal.ts` (+tests), `lib/seo/faq-json-ld.ts` (+test) | NEW | 7c |
+| `pages/faq/FaqGroup.tsx`, `pages/contact/{ContactChannels,DemoFormSlot}.tsx`, `pages/legal/LegalDocument.tsx`, `(pages)/privacy`, `(pages)/terms` | NEW | 7c |
+| `scripts/encode-gallery.mjs`, `lib/gallery/files.ts`, `lib/gallery/lightbox.ts` (+tests) | UPDATE, NEW | 7d |
+| `pages/gallery/{GalleryGrid,GalleryLoader}.tsx`, `pages/gallery/live/lightbox.{ts,css}` | NEW | 7d |
+| `DESIGN.md` §6 (D27), §9 (privacy, terms); `docs/PLAN.md` | UPDATE | each part |
+
+### Budgets
+
+| Item | Budget |
+|---|---|
+| JS before `load`, each inner page (375px, returning visit) | Measured in 7a after D23; the cap is that figure + 0.5 KB (expected about 210 KB, at least 40 KB under home). No page-level client component except the gallery's loader island (≤ 0.8 KB) |
+| Home JS before `load` | ≤ 262.6 KB (D16), after D23 |
+| Lightbox chunk | ≤ 6 KB gz (JS and CSS), after `load` only, never with JS off |
+| Documents, gz | About, Competitions, FAQ, Contact, Gallery and the legal pages ≤ 15 KB each; Programs ≤ 30 KB (measured in 7b) |
+| CSS | The `(pages)` stylesheet ≤ 3 KB gz, and nothing added to home |
+| Images | Thumbnails at the existing caps; `xl` per D30; no photo is the LCP element; nothing larger than a thumbnail loads before the lightbox opens |
+| Open Graph images | PNG ≤ 300 KB each |
+| LCP, CLS | The H1 on every page at all three widths; CLS < 0.01, on landing and on hash links (`/programs#racers`, `/faq#…`, `/contact#book-demo`) |
+| Lighthouse mobile | ≥ 95 for Performance, Accessibility, Best practices and SEO on every inner page (3 rounds, first and returning visit) |
+| Long tasks | None over 50 ms at 4× CPU: loading, opening the lightbox, swiping |
+
+### Tests
+
+- **Vitest** (`src/lib` stays at 100%): the page registry (every nav and footer link has an entry; titles ≤ 60 characters, descriptions 70–160); page status in every mix of modes; `sitemap()` and `robots()` in production, preview and placeholder builds; the FAQ JSON-LD (published only, escaped, the same text as the page); contact gating; the metadata helper; `lib/gallery/lightbox.ts` (wrap, swipe threshold, vertical rejected); content files (consent, alt text, no stand-in in a published section); the encoder's `xl` caps; each page rendered on the server with the flag off holds no "PLACEHOLDER"; the multi-route scan in `check-published-build.test.ts`.
+- **Playwright** (375, 1024, 1440, and a published-only describe per page as in 6a): order and badges; axe with motion and reduced motion; no sideways scroll (also 320px and 200% text on the new pages); no JS (all content, `<details>`, the gallery's links); reduced motion's final poses; LCP and CLS, landing and on hashes; nav smoke (every link 200, the active link marked; an unknown path 404); metadata (title, description, canonical, `og:image` a 1200×630 PNG); `robots.txt` and `sitemap.xml`; JSON-LD parses; the floating actions' overlap sweep on every inner page; the lightbox (click and Enter open it, Tab stays inside, arrows, Escape closes and focus returns, swipe on phones, no `xl` request before opening, no long task at 4× CPU); the inner-page budgets; screenshots in `screenshots/phase-7{a,b,c,d}/`.
+
+### Parts (each: gate → Lighthouse → reviews → "as built" → commit after the user's OK)
+
+- **7a: foundations.** D23's move (A/B against 6c); the `(pages)` route group and its CSS; `PageIntro`; the page registry and page status; the metadata helper and Open Graph images; `robots.ts`, `sitemap.ts`; the 404; contact gating and the launch scan (D25); nav and footer filtering (D24); the loader on home only (D29); the multi-route scan; shared e2e helpers and the inner-page budgets. The pages keep their stand-in bodies but get their metadata. Commit: `feat: phase 7a inner-page foundations - metadata, og images, robots, sitemap, lighter shared js`
+- **7b: About, Programs, Competitions.** Content files and tests; the level rows (badges, scenes, `LevelAbacus`); the week strip; the competition path; the winners ledger. Commit: `feat: phase 7b about, programs and competitions pages`
+- **7c: FAQ, Contact, Privacy, Terms.** `<details>` groups and JSON-LD; the channels and the form's slot; the legal drafts; the footer's legal links; `DEMO_CTA`. Commit: `feat: phase 7c faq, contact, privacy and terms pages`
+- **7d: Gallery.** The `xl` variant; the justified grid; the lazy `<dialog>` lightbox with keys and swipe; its budget. Commit: `feat: phase 7d gallery page - justified grid, lazy lightbox, swipe`
+
+### Risks
+
+| Risk | Level | Mitigation |
+|---|---|---|
+| D23 breaks home's Lenis and ScrollTrigger sync, or the route-change reset | HIGH | The Journey and hero suites; A/B against 6c; home's JS before `load` measured again |
+| Home's chunks reshuffle and pass 262.6 KB | MEDIUM | Measured first, in 7a |
+| `LevelAbacus` and the scenes assume the Journey's context (sprite, tone classes) | MEDIUM | `JourneySprite` on Programs; a server-render test |
+| A gallery photo becomes the LCP element on desktop | MEDIUM | The intro keeps the H1 dominant; first-row loading set by the LCP test |
+| `<dialog>` with Lenis, view transitions and phone focus | MEDIUM | `lenis.stop()` while open, `data-lenis-prevent`, focus-return e2e, a device check in Phase 9 |
+| Thin production pages until content arrives | Accepted | The trust rule; D24 |
+| `/contact` has no working channel until details arrive, and every demo CTA goes there | HIGH at launch | A launch blocker in Phase 10's checklist; D25's scan |
+| Generated Open Graph images under Turbopack with local fonts | LOW | Fallback: static PNGs from a script, like the stills |
+| Legal drafts read as legal advice | MEDIUM | "Draft, under review", gated (D32), flagged for a lawyer's review |
+
+### Content wanted from the academy
+
+1. **About:** Latha's story (how she started, years teaching, her abacus training or certification), a portrait with her permission, the teaching approach in her words, batch size, class days, times and length, the platform (Zoom, Meet), the age range taken, the year the academy started.
+2. **Programs, per level:** age guidance, how long it takes, 3–5 skills, the sample sums confirmed or replaced, how a child moves up, materials (is an abacus kit provided?), certificates.
+3. **Competitions:** the Senior/Junior age cut-off; how often and when; the city or venue of the offline exam; any fee; how many extra classes; prizes and certificates; past winners with written consent (how each is named, category, year, level, an optional photo).
+4. **FAQ:** sign-off on answers to a question list drafted from the confirmed facts, plus fees (D33), missed classes, a trial class, the device needed, and how parents hear about progress.
+5. **Contact:** the WhatsApp number, phone (and whether calls are welcome), email, social profile URLs, reply hours.
+6. **Privacy and terms:** the legal name and address of whoever holds the data; how long enquiries are kept; whether classes are recorded; refunds and cancellations; photo consent wording; a grievance contact.
+7. **Gallery and home:** Phase 6's list stands (photos with permission, stats, testimonials).
+8. **The site's domain** (open question 1), for canonical links and the sitemap.
+
+### 7a as built (2026-12-22)
+
+The foundations for the inner pages: GSAP off every page but home, the page registry with its metadata and link-preview cards, `robots.txt` and the sitemap, the 404, and the content gates for contact channels and for pages with nothing published. The six pages keep a single intro until their sections arrive (7b–7d). Not committed. What's built:
+- **GSAP on the home page only (D23):**
+  - *The shared layout.* `SmoothScroll.tsx` imports no GSAP. Its `LenisFrameDriver` calls `lenis.raf` from its own animation frames and stands by while a page drives Lenis itself. `scroll-coordination.ts` holds that hand-over: `driveLenisElsewhere()` counts takeovers, so one ending never hands the loop back while another still drives. `RouteChangeReset.tsx` scrolls to the top as before and, a frame later, calls `notifyRouteChange()`; it no longer touches ScrollTrigger.
+  - *The home page.* `home/HomeScrollBridge.tsx`, rendered by `app/page.tsx`, does what the layout did before. GSAP's ticker drives Lenis with lag smoothing off (restored when it unmounts), and every Lenis scroll updates ScrollTrigger. After a route change it kills the triggers left detached and refreshes the rest; leaving home, it kills the detached ones once. It gives Lenis `performance.now()`, the clock the rAF loop's timestamps count on, so the frame that hands over never sees a jump (the code review, below).
+  - *What that leaves on an inner page:* neither GSAP nor ScrollTrigger before `load`. After `load`, Next prefetches the linked routes' scripts, home's GSAP chunk among them, idle.
+- **The route group:** the six routes moved under `app/(pages)/`, with the same URLs. It has no layout and no stylesheet of its own (see "Changes from the plan").
+- **The page registry** (`content/pages.ts`): each page's path, title, description, eyebrow, headline, intro, the stub's words and its content's modes, plus `INNER_PAGE_KEYS`. A page's document title is "Title | Magical Minds Abacus Academy", and home's "Magical Minds Abacus Academy: online abacus classes for kids", all within 60 characters.
+- **Page status** (`lib/content/page-status.ts`): `full`, `partial` or `stub`, from the page's content modes alone. `linkedOnly` drops the nav and footer links to a stub in production (D24). Gallery and FAQ are stubs today.
+- **The site's gates in one place** (`lib/content/site-content.ts`, `server-only`): `PAGE_STATUS`, `NAV`, `FOOTER_NAV`, `PUBLIC_CONTACT`, `showsStub` and `metadataFor`, applied once for the build. Client components receive the results as props, so no stand-in value reaches a production bundle.
+- **Contact channels gated everywhere (D25,** `lib/content/contact-gate.ts`): `gateContact` keeps a channel only when it is published or the build shows placeholders.
+  - The footer's "Say hello" and "Follow along" columns show only with something in them, and its grid follows the number of columns.
+  - The mobile menu's block, and each of its two lists, show only with items in them.
+  - The floating WhatsApp button shows only with a number; the demo pill stays.
+  - The 404's WhatsApp link shows likewise.
+  - In production today, none of them shows.
+- **The inner page's shell:**
+  - `pages/InnerPage.tsx`: the `main` with `data-page`, the intro from the registry, then the page's sections. A stub in production shows its own words and the demo call, nothing else, with `data-stub`.
+  - `pages/PageIntro.tsx`: the wand's star and gold trail, the eyebrow, the H1, the intro and the actions in a CTA zone. The H1 and intro are in place at first paint, and its styles are utilities only.
+  - `/contact`'s actions are Login (the portal) until 7c.
+  - `PlaceholderBadge` moved to `ui/`, and `PlaceholderPage` is gone.
+- **Metadata** (`lib/seo/metadata.ts`): title, description, canonical, Open Graph (website, site name, `en_IN`, URL, the card with its size and alt text) and `summary_large_image`. A stub gets `noindex, follow`. The root layout carries home's card, so the 404 has one.
+- **Link-preview cards** (`lib/seo/og-card.ts`, `tests/capture/og-images.capture.ts`, `npm run capture:og`):
+  - One 1200×630 PNG per page in `public/og/`, drawn from HTML by Playwright and compressed by sharp: 62–65 KB each, against a 300 KB budget.
+  - Each file name carries a fingerprint of the page's eyebrow and headline. When the words change, `pages.test.ts` fails until the cards are captured again.
+- **`robots.ts` and `sitemap.ts`** (`lib/seo/crawl.ts`): `robots.txt` allows everything only when `VERCEL_ENV` is `production`, and otherwise disallows all. The sitemap lists the full and partial pages.
+- **The 404** (`app/not-found.tsx`): the current copy, with links to the pages the nav links to, and WhatsApp once it may show.
+- **The loader on home only (D29):** the head script sets the session's flag on any page, but marks a first visit only on `/`. A session that starts on an inner page sees no loader, there or on the home page later.
+- **The launch scan** (`check-published-build.mjs`):
+  - It reads every page's HTML, RSC payload and segments, the 404, `robots.txt` and `sitemap.xml`, each with a proof string.
+  - It fails on a stand-in marker, or on the stand-in contact details written out whole: `+91 00000 00000`, `+910000000000`, `wa.me/910000000000` and `example.com`.
+- **DESIGN.md:**
+  - §6: the loader row (home only), the marker row (at most one per inner page, on an h2) and the mask-rise row (an inner page's H1 and intro are in place at first paint).
+  - §9: `/privacy` and `/terms` (D32), stubs (D24) and contact gating (D25).
+- **Tests added:**
+  - *Unit:*
+    - The registry (`pages.test.ts`): every nav and footer link registered, paths unique, titles and descriptions within length, a stub's words for every unconfirmed page, and each card present at 1200×630 within budget, with no other file in `public/og`.
+    - The other new modules: page status, contact gating, site content, crawl rules, metadata, the card's HTML and fingerprint, the scroll hand-over, `HomeScrollBridge` and `SmoothScroll`.
+    - Updated: `RouteChangeReset`, `MobileMenuContact`, the loader script, `site.ts` and the multi-route scan.
+    - *Totals:* 118 files, 1,766 tests (6c: 108 and 1,665); `src/lib` still 100% (1,064/1,064 statements, 553/553 branches, 329/329 functions, 876/876 lines).
+  - *Playwright, `pages.spec.ts`:*
+    - On each inner page: the eyebrow, H1 and intro; the largest paint is words drawn at first paint; CLS; axe with and without motion; no sideways scroll at the page's width or at 320px; the opening words wrapped at 200% text.
+    - Without JS; the nav (every link 200, the current one marked); the 404.
+    - D23: no GSAP or ScrollTrigger before `load` on any inner page, while home has them, and Lenis's smooth wheel on `/about`.
+    - D29: the loader, both ways.
+  - *Playwright, `seo.spec.ts`:* each page's tags, with the card fetched (a 1200×630 PNG within budget), plus `robots.txt` and the sitemap.
+  - *Playwright, `published-pages.spec.ts`:* the production render, behind `E2E_CONTENT=published`:
+    - The nav and footer link only to real pages, and the menu and footer leave out the empty contact columns.
+    - Phones get the demo pill with no WhatsApp button.
+    - Stubs show their words, `data-stub` and `noindex`, with no stand-in.
+    - Axe, and the 404's links.
+  - *Playwright, `budgets.spec.ts`:* each inner page's JS before `load` and document, and no stylesheet of its own. `screens.spec.ts` adds the 404.
+  - *Gate* (lint, typecheck, unit tests with coverage, `build:published`, `build:e2e`, Playwright with 4 workers), on the final tree: **1,059 passed, 204 skipped, 0 failed** (10.2 min). By suite: the Journey's 287 passed, the hero's 107, `foundations` 47, `layout` 163, `loader` 61, `pages` 86, `seo` 9 and `budgets` 11. The skips are the published-only describes and the per-project skips. The run also wrote the review screenshots to `screenshots/phase-7a/`: each inner page and the 404 at 375, 1024 and 1440, with motion and reduced. The first run, before the review fixes, gave 1,050 passed, 204 skipped and 9 failed, all from the stylesheet below.
+  - *Published run:* `published-pages`, `home-sections` and `seo`, with `E2E_CONTENT=published`, against the final tree's `build:published` served on its own: 42 passed, 117 skipped (the placeholder build's specs). Its screenshots are `screenshots/phase-7a/production-*.png`: each page, the navbar, the footer, the menu and the floating actions.
+
+**Measures** (the final e2e build against the 6c commit built beside it, the A/B method; 375px, returning visit, placeholder build):
+
+| Item | 6c | 7a | Budget |
+|---|---|---|---|
+| Home document, gz | 35,859 B | **36,912 B (36.05 KB)**, +1,053 B: the new metadata tags (in the head, and again in the RSC payload) and the 404's UI, which Next sends with every page as the root not-found boundary and which now lists the pages; 263,524 B raw | ≤ 37.0 KB (D17) |
+| **JS before `load`, home, gz** | 268,395 B (262.10 KB), 12 scripts | **268,750 B (262.45 KB)**, 13 scripts: +355 B. One of 6c's shared chunks (20,579 B) is now two (8,120 + 12,902 B), split between what every page loads and what home alone loads: +443 B. The other chunks are −88 B. GSAP's chunk (48.4 KB) still loads before `load` here, for `HomeScrollBridge` and the hero | ≤ 262.6 KB (268,902 B; D16): met, 152 B under |
+| **JS before `load`, each inner page, gz** | 255,449 B (249.46 KB), 10 scripts | **207,585 B (202.72 KB)**, 10 scripts: −47,864 B (−46.7 KB), with GSAP's chunk gone; 59.7 KB under home | ≤ 203.2 KB in `budgets.spec.ts` (7a's first measure, 202.68 KB, plus D16's 0.5 KB for drift): met. The plan expected about 210 KB, at least 40 KB under home |
+| Inner documents, gz | 9,173–9,227 B | **10,712–10,823 B**, about +1.5 KB, as on home: the metadata and the 404's boundary; 62.0–62.6 KB raw | ≤ 15 KB each (Programs ≤ 30 KB) |
+| CSS before `load`, gz | 14,213 B, one sheet on every page | **14,291 B**, still one sheet on every page: +78 B, `PageIntro`'s utilities | The plan: "nothing added to home" (see "Changes from the plan") |
+| Hydration at 4× CPU, home (6c's method: the median of the last long task before `data-hydrated`, 30 interleaved rounds) | 54 and 58 ms | **58 and 54 ms** over two runs: no change | ≤ +3 ms |
+| The longest task at 4× CPU (Long Animation Frames, interleaved) | Home: React's hydration task, 62–69 ms. `/about`: no long task in 23 of 30 rounds; in the rest, React DOM's own chunk evaluating (59–95 ms) | Home: React's task, 75–86 ms. The CPU time inside React's tasks over the load is unchanged, though: 207.7 ms against 212.5 ms per load over 10 interleaved CPU profiles, GSAP's part 17.9 ms against 17.1 ms. It is the same work, with more of it in one task. `/about`: no long task in 17 of 30 rounds; in the rest, React DOM's chunk evaluating (48–66 ms) is the only frame over 50 ms. Its hydration task is 33–49 ms | Inner pages: none over 50 ms. 7a's own work meets it. The framework's own chunk evaluation (React DOM, on every page since Phase 1) can go over it |
+| CLS | under 0.01 | under 0.01 on every inner page at all three widths (e2e); 0 in Lighthouse on the inner pages | < 0.01 |
+
+Lighthouse mobile (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU):
+- **Returning visit:**
+  - Performance 100 on all three pages and Accessibility 100.
+  - Best practices 100 on `/about` and `/contact`, and 96 on home, as in 6c: WebGL "no context" errors in Chrome without a GPU, and no source maps.
+  - LCP 0.90–0.93 s, TBT 0–22 ms, CLS 0.
+- **First visit:**
+  - Performance 100 and Best practices 100 on all three pages.
+  - Accessibility 100 on the inner pages, and 97 on home, as in 6c: axe reads the hero sub-line partway through its word reveal.
+  - LCP 0.90–0.95 s and TBT 0–15 ms. CLS 0 on the inner pages, and 0.0003 on home (the loader's counter, as before).
+- **SEO:** 69 on this build, on every page, with only `is-crawlable` failing: a build that is not the live site serves `Disallow: /`, by design. With the live rules, it is 100 on `/`, `/about`, `/programs`, `/competitions` and `/contact` (a measurement proxy in front of the same build served the production `robots.txt`; nothing else changed). It is 69 on `/gallery` and `/faq`, which are stubs and `noindex` on purpose (D24).
+- **LCP element:** home, the hero H1; `/about`, the intro paragraph; `/contact`, the footer's call paragraph, since the page is shorter than the screen until 7c.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| A generated `opengraph-image` per route, with `next/og` at build time | Plain PNGs in `public/og/`, drawn by a capture script (`npm run capture:og`) and named in each page's metadata | `next/og`'s WebAssembly is an async module. With it, Turbopack shipped its async-module runtime and split shared chunks, so home's JS before `load` rose to 263.4 KB, over D16's 262.6 KB cap. Even static `opengraph-image.png` files, being metadata routes, split a shared chunk (262.98 KB). Plain files cost nothing: 262.41 KB then, 262.45 KB in the final build (below). Each card is 62–65 KB, against 171–186 KB from `next/og` |
+| `app/(pages)/layout.tsx` and `pages.css`; "the `(pages)` stylesheet ≤ 3 KB gz, and nothing added to home" | The group has no layout and no stylesheet. `PageIntro`'s few rules are Tailwind utilities, in the site-wide sheet (+78 B gz on home), and the budget test checks that an inner page loads no stylesheet home does not | The first gate failed on it (see "Found while testing"). Next's prefetch payload names every stylesheet of a linked route (React's `:HL` hints), so every page that links to an inner page, home included, preloaded the 255 B sheet and never applied it, and Chrome warned on the console. A route's own stylesheet would do this on any page that links to it |
+| `pages/ComingSoon.tsx` replaces `PlaceholderPage` | `pages/InnerPage.tsx` | It is the shell every inner page keeps, with the stub as one of its states, not a page of its own |
+| `tests/e2e/pages-helpers.ts` | No new helpers file: `pages.spec.ts` and `published-pages.spec.ts` | The existing `helpers.ts`, `axe.ts` and `fixtures.ts` had what both need |
+| LCP: "the H1 on every page at all three widths" | The H1 or a paragraph drawn with it, within 200 ms of the first contentful paint | On phones the intro paragraph under the H1 is larger than the H1. On a page still shorter than the screen (`/contact` at 1024), the footer's call to action is. All are server-drawn words in the first paint; the test fails on a picture or a late paint. Once 7b's sections arrive, the footer's call is below the screen |
+| Home's title, "…: online abacus classes for children" (64 characters) | "…: online abacus classes for kids" (60) | The registry's titles are within 60 characters |
+| `robots.ts`: "allow all in production" | Allow all only when `VERCEL_ENV` is `production` | It is how the build knows it is the live site. A build hosted elsewhere would disallow all, which fails safe; Phase 10's checklist must check `robots.txt` on the live site |
+| The loader home-only | The `Loader` component stays in the root layout; only its head script checks the path | The script decides at first paint; the component draws nothing without its mark |
+| The launch scan "fails on `00000`" | It fails on the stand-in details written out whole | A bare `00000` occurs in a real page: the abacus's bead steps |
+
+**Found while testing, and fixed**
+- *A route stylesheet preloaded and never used:* the first full gate failed 9 tests (the console-clean checks in `journey-live`, `hero-live` and `flash-game`, on all three projects). The targeted runs had passed, because only those long specs wait past the few seconds Chrome gives a preload. Fixed by dropping the sheet (above).
+- *GSAP after `load`:* the first D23 test failed on `/about` because, once loaded, Next prefetches the nav's routes, home's chunks with them. GSAP is not needed and not run there. The test counts only scripts fetched before `load`.
+- *Words at 200% text:* "competitions," and "Questions" in the H1s ran past a 375px screen. The H1 and intro now break a word that cannot fit (`wrap-anywhere`), as the Journey's level names do.
+- *The production menu screenshot* was taken mid-animation; it now waits for the sheet, as `layout.spec.ts` does.
+
+**Review notes** (two reviews of the finished 7a, a React/TypeScript one and an accessibility one)
+
+Fixed after the code review (no CRITICAL or HIGH):
+- *Two clocks at the hand-over* (MEDIUM). The rAF loop gave Lenis rAF timestamps; the bridge gave it GSAP's ticker time, which counts from when GSAP was first evaluated. Lenis steps its animation by the difference from the last call, so the first frame after a hand-over took one step the size of the gap between the clocks. That could make a scroll still running across a navigation jump or run backwards. The bridge now gives Lenis `performance.now()`; a unit test covers it.
+- *A flag, not a claim* (MEDIUM). Releasing a takeover cleared the flag even while another still drove. It is a count now, and a second release does nothing; a unit test covers it.
+- Noted: `robots()` itself is not unit-tested, only `robotsRules`; `seo.spec.ts` checks the served `robots.txt` on a preview-like build. A page's `openGraph` replaces the layout's whole, by design: each page sets its own. The loader test already covers a session that starts on `/about` and then loads `/`.
+
+After the accessibility review:
+- *`/contact` promises a demo it cannot yet offer* (HIGH). In production its intro says "Book a free demo class, or ask us anything about the classes." with only Login under it, and the demo pill and the footer's call link to the page itself. This is the plan's launch risk, "`/contact` has no working channel until details arrive" (HIGH at launch: a blocker in Phase 10's checklist). 7c fills the page: the form's slot holds the way to book, `DEMO_CTA` goes to `/contact#book-demo`, and that slot is a CTA zone, so the pill steps aside. Left for 7c, and still a launch blocker until a channel is confirmed.
+- *Empty lists in the mobile menu* (MEDIUM): fixed. With socials only, or channels only, each list is drawn only when it has items; a unit test covers it.
+- *"Ask us in person"* (MEDIUM) on the FAQ stub, for an online academy: now "book a free demo and bring your questions to the class". The stubs keep their H1 above the "on its way" line, as D24 has it.
+- Noted for Phase 9's accessibility pass (predates 7a): focus is not moved on a client-side navigation. Next's route announcer reads the new title; check it with TalkBack.
+- LOW, kept: the card's alt text names the logo and the night sky (it describes the picture a link preview shows); the placeholder badge inside the eyebrow (development only); "Say hello" both as `/contact`'s H1 and as the footer's column.
+
+**Left for later**
+- *Phase 9:* at 200% text on a 375px phone, the navbar's pill and the "Book a free demo" button (`whitespace-nowrap`) run past the screen on every page, home included. 6b's list has it already.
+- *Phase 9:* focus after a client-side navigation (above).
+- *Phase 10:* `/contact` with no confirmed channel is a launch blocker; check `robots.txt` on the live host.
 
 ## Phase 8: Book-a-demo form (Medium)
 

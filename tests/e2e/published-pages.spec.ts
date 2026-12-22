@@ -1,0 +1,131 @@
+import type { Page } from "@playwright/test";
+import { INNER_PAGE_KEYS, PAGES } from "../../src/content/pages";
+import { FOOTER_LINKS, NAV_LINKS } from "../../src/content/site";
+import { isLinked, pageStatus } from "../../src/lib/content/page-status";
+import { seriousAxeFindings } from "./axe";
+import { expect, test } from "./fixtures";
+import { scrollPastHero, waitForReady } from "./helpers";
+
+/**
+ * What production shows before the academy's content arrives (docs/PLAN.md, Phase 7, D24 and D25):
+ * no link to a page with nothing real on it, no stand-in contact channel anywhere, and a short,
+ * honest stub on the pages that are waiting. Run by hand against a production build, as 6a's
+ * published check is:
+ *
+ *   E2E_CONTENT=published E2E_BASE_URL=http://localhost:3102 PHASE=7a npx playwright test tests/e2e/published-pages.spec.ts
+ *
+ * The screenshots it takes are the review's production renders.
+ */
+
+const PUBLISHED_ONLY = process.env.E2E_CONTENT === "published";
+const PHASE = process.env.PHASE ?? "2";
+const shot = (name: string, project: string) => `screenshots/phase-${PHASE}/production-${name}-${project}.png`;
+
+const statusOfPath = (href: string) => {
+  const page = Object.values(PAGES).find(({ path }) => path === href);
+  if (!page) throw new Error(`No page is registered at ${href}`);
+  return pageStatus(page.content);
+};
+/** The links production keeps: those to pages with something real on them. */
+const linkedLabels = (links: readonly { href: string; label: string }[]) =>
+  links.filter(({ href }) => isLinked(statusOfPath(href), false)).map(({ label }) => label);
+
+const STUB_KEYS = INNER_PAGE_KEYS.filter((key) => !isLinked(pageStatus(PAGES[key].content), false));
+const DIRECT_CHANNELS = 'a[href^="tel:"], a[href^="mailto:"], a[href*="wa.me/"]';
+
+/** The page's whole text, and every link, hold nothing that is waiting for the academy. */
+async function expectNoStandIns(page: Page) {
+  await expect(page.locator("[data-placeholder-badge]")).toHaveCount(0);
+  expect(await page.locator("body").innerText()).not.toMatch(/PLACEHOLDER/);
+  await expect(page.locator(DIRECT_CHANNELS)).toHaveCount(0);
+  expect(await page.content()).not.toMatch(/example\.com|00000 00000|910000000000/);
+}
+
+test.describe("production, before the academy's content arrives", () => {
+  test.skip(!PUBLISHED_ONLY, "Against a production build only (E2E_CONTENT=published)");
+
+  test("the nav links only to pages with something real on them", async ({ page, isMobile }, testInfo) => {
+    await page.goto("/about");
+    await waitForReady(page);
+    const expected = linkedLabels(NAV_LINKS);
+    expect(expected.length, "some page is a stub for now").toBeLessThan(NAV_LINKS.length);
+
+    if (isMobile) {
+      await page.getByRole("button", { name: "Open menu" }).click();
+      const dialog = page.getByRole("dialog", { name: "Main menu" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("navigation", { name: "Mobile" }).getByRole("link")).toHaveText(expected);
+      // No confirmed channel yet: the menu ends with Login, and no "Say hello" block.
+      await expect(dialog.locator("[data-menu-contact]")).toHaveCount(0);
+      await expect(dialog.getByRole("link", { name: /Login/ })).toBeVisible();
+      // Let the staggered entrance finish before the review screenshot (as layout.spec.ts does).
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: shot("menu", testInfo.project.name) });
+      return;
+    }
+    await expect(page.getByRole("banner").getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(expected);
+    await page.screenshot({ path: shot("navbar", testInfo.project.name), clip: { x: 0, y: 0, width: page.viewportSize()!.width, height: 160 } });
+  });
+
+  test("the footer keeps its links to real pages and leaves out the empty contact columns", async ({ page }, testInfo) => {
+    await page.goto("/about");
+    await waitForReady(page);
+    const footer = page.getByRole("contentinfo");
+
+    await expect(footer.getByRole("navigation", { name: "Footer" }).getByRole("link")).toHaveText(linkedLabels(FOOTER_LINKS));
+    await expect(footer.getByRole("heading", { name: "Say hello" })).toHaveCount(0);
+    await expect(footer.getByRole("heading", { name: "Follow along" })).toHaveCount(0);
+    await expect(footer.getByRole("link", { name: "Book a free demo" })).toHaveAttribute("href", "/contact");
+    await footer.scrollIntoViewIfNeeded();
+    await footer.screenshot({ path: shot("footer", testInfo.project.name), style: "header { visibility: hidden !important; }" });
+  });
+
+  test("the floating actions have no WhatsApp button: the demo pill alone, on phones", async ({ page, isMobile }, testInfo) => {
+    await page.goto("/");
+    await waitForReady(page);
+    await scrollPastHero(page);
+
+    await expect(page.locator("[data-whatsapp-button]")).toHaveCount(0);
+    if (isMobile) {
+      const actions = page.locator("[data-floating-actions]");
+      await expect(actions).toBeVisible();
+      await expect(actions.getByRole("link")).toHaveText(["Book a free demo"]);
+    }
+    await page.screenshot({ path: shot("floating", testInfo.project.name) });
+  });
+
+  for (const key of INNER_PAGE_KEYS) {
+    const copy = PAGES[key];
+    const stub = (STUB_KEYS as readonly string[]).includes(key);
+
+    test(`${copy.path} ${stub ? "is a stub: its waiting words, unlisted, not indexed" : "shows its confirmed words"}, with no stand-in`, async ({ page }, testInfo) => {
+      const response = await page.goto(copy.path);
+      expect(response?.status()).toBe(200);
+      await waitForReady(page);
+      const main = page.locator(`main[data-page="${key}"]`);
+
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(copy.headline);
+      if (stub && "stubIntro" in copy) {
+        await expect(main).toHaveAttribute("data-stub", "");
+        await expect(main.getByText(copy.stubIntro)).toBeVisible();
+        await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+      } else {
+        await expect(main).not.toHaveAttribute("data-stub");
+        await expect(main.getByText(copy.intro)).toBeVisible();
+      }
+      await expectNoStandIns(page);
+      expect(await seriousAxeFindings(page)).toEqual([]);
+      await page.screenshot({ path: shot(key, testInfo.project.name), fullPage: true });
+    });
+  }
+
+  test("the 404 offers only real pages, and no WhatsApp link", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await waitForReady(page);
+    const places = page.getByRole("navigation", { name: "Or try one of these" });
+    await expect(places.getByRole("link")).toHaveText(linkedLabels(NAV_LINKS).filter((label) => label !== "Home"));
+    await expect(page.getByRole("link", { name: /WhatsApp/ })).toHaveCount(0);
+    await expectNoStandIns(page);
+  });
+});

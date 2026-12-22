@@ -3,9 +3,9 @@
 import type { LenisOptions } from "lenis";
 import { ReactLenis, useLenis } from "lenis/react";
 import { useEffect, type ReactNode } from "react";
-import { gsap, ScrollTrigger } from "@/lib/motion/gsap";
 import { syncLenisBeforeAnchorClicks } from "./lenis-anchor-sync";
 import { RouteChangeReset } from "./RouteChangeReset";
+import { isLenisDrivenElsewhere } from "./scroll-coordination";
 
 /**
  * Lenis honours prefers-reduced-motion by itself (respectReducedMotion defaults to true):
@@ -17,26 +17,23 @@ const LENIS_OPTIONS: LenisOptions = {
   stopInertiaOnNavigate: true,
 };
 
-/** GSAP's default lag smoothing, restored when smooth scroll unmounts. */
-const DEFAULT_LAG_SMOOTHING = { threshold: 500, adjustedLag: 33 } as const;
-
-function syncScrollTrigger(): void {
-  ScrollTrigger.update();
-}
-
-/** Drives Lenis from GSAP's ticker so smooth scroll and ScrollTrigger share one frame loop. */
-function GsapTickerBridge() {
-  const lenis = useLenis(syncScrollTrigger);
+/**
+ * Calls `lenis.raf` every frame, as GSAP's ticker did before Phase 7 (D23): the shared layout imports no
+ * GSAP now. While the home page's HomeScrollBridge drives Lenis from GSAP's ticker (so smooth scroll and
+ * ScrollTrigger share one frame), this loop stands by.
+ */
+function LenisFrameDriver() {
+  const lenis = useLenis();
 
   useEffect(() => {
     if (!lenis) return;
-    const tick = (seconds: number) => lenis.raf(seconds * 1000);
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
-    return () => {
-      gsap.ticker.remove(tick);
-      gsap.ticker.lagSmoothing(DEFAULT_LAG_SMOOTHING.threshold, DEFAULT_LAG_SMOOTHING.adjustedLag);
+    let frame = 0;
+    const tick = (time: number) => {
+      if (!isLenisDrivenElsewhere()) lenis.raf(time);
+      frame = requestAnimationFrame(tick);
     };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, [lenis]);
 
   return null;
@@ -56,7 +53,7 @@ interface SmoothScrollProps {
 export function SmoothScroll({ children }: SmoothScrollProps) {
   return (
     <ReactLenis root options={LENIS_OPTIONS}>
-      <GsapTickerBridge />
+      <LenisFrameDriver />
       <AnchorClickSync />
       <RouteChangeReset />
       {children}

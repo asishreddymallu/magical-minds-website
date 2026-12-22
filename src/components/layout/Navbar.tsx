@@ -2,7 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useRef, useSyncExternalStore, ViewTransition } from "react";
-import { NAV_LINKS } from "@/content/site";
+import type { NavLink } from "@/content/site";
+import type { PublicContact } from "@/lib/content/contact-gate";
 import { isLowEndDevice, readDeviceSignals, type NavigatorSignals } from "@/lib/device/is-low-end";
 import { DayNightToggle } from "./DayNightToggle";
 import { LoginButton } from "./LoginButton";
@@ -41,13 +42,17 @@ function MenuIcon() {
 interface NavbarProps {
   /** The student portal login page, from the validated `NEXT_PUBLIC_PORTAL_URL` (passed from a server component). */
   portalUrl: string;
+  /** The nav links this build may show (D24: production leaves out a page with nothing published). */
+  links: readonly NavLink[];
+  /** The contact channels this build may show, for the phone menu (D25). */
+  contact: PublicContact;
 }
 
 /**
  * Logo left, links centre, day/night toggle and Login right (DESIGN.md §8). Transparent over the
  * hero, then a glass pill once the page scrolls. Below 1024px the links move into the mobile menu.
  */
-export function Navbar({ portalUrl }: NavbarProps) {
+export function Navbar({ portalUrl, links, contact }: NavbarProps) {
   const pathname = usePathname();
   const { open, setOpen } = useMenuState();
   const glass = useGlassAllowed();
@@ -81,7 +86,7 @@ export function Navbar({ portalUrl }: NavbarProps) {
             <span aria-hidden="true" className="navbar-glass absolute inset-0 -z-10 rounded-full" />
             {/* The tagline is the first thing to give way when the room is tight (lg only). */}
             <Logo preload className="min-w-0 justify-self-start" taglineClassName="lg:max-xl:hidden" />
-            <NavLinks links={NAV_LINKS} pathname={pathname} className="hidden lg:block lg:justify-self-center" />
+            <NavLinks links={links} pathname={pathname} className="hidden lg:block lg:justify-self-center" />
             <div className="flex items-center justify-end gap-1">
               {pathname === "/" && <DayNightToggle />}
               {/* Wrapped, not classed: the button's own `inline-flex` would beat a `hidden` on it. */}
@@ -107,7 +112,8 @@ export function Navbar({ portalUrl }: NavbarProps) {
       <MobileMenu
         open={open}
         onClose={() => setOpen(false)}
-        links={NAV_LINKS}
+        links={links}
+        contact={contact}
         pathname={pathname}
         portalUrl={portalUrl}
         returnFocusRef={menuButtonRef}

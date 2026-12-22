@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const flag = vi.hoisted(() => ({ show: false }));
+vi.mock("@/lib/env/placeholder-content", () => ({
+  get SHOW_PLACEHOLDER_CONTENT() {
+    return flag.show;
+  },
+}));
+
+/** The module as a build with or without placeholders evaluates it. */
+async function load(show: boolean) {
+  flag.show = show;
+  vi.resetModules();
+  return import("./site-content");
+}
+
+afterEach(() => {
+  flag.show = false;
+});
+
+describe("site content gates, in production (no placeholders)", () => {
+  it("rates each page from what is published: the gallery and the FAQ are stubs until their content arrives", async () => {
+    const { PAGE_STATUS } = await load(false);
+
+    expect(PAGE_STATUS.gallery).toBe("stub");
+    expect(PAGE_STATUS.faq).toBe("stub");
+    expect(PAGE_STATUS.about).not.toBe("stub");
+    expect(PAGE_STATUS.contact).not.toBe("stub");
+  });
+
+  it("links neither stub from the nav or the footer (D24)", async () => {
+    const { NAV, FOOTER_NAV } = await load(false);
+
+    expect(NAV.map((link) => link.href)).toEqual(["/", "/about", "/programs", "/competitions", "/contact"]);
+    expect(FOOTER_NAV.map((link) => link.href)).not.toContain("/faq");
+  });
+
+  it("shows no stand-in contact channel (D25)", async () => {
+    const { PUBLIC_CONTACT } = await load(false);
+
+    expect(PUBLIC_CONTACT).toEqual({ phone: undefined, email: undefined, whatsappUrl: undefined, socials: [] });
+  });
+
+  it("shows a stub's own words on the gallery and FAQ, and nowhere else", async () => {
+    const { showsStub } = await load(false);
+
+    expect(showsStub("gallery")).toBe(true);
+    expect(showsStub("faq")).toBe(true);
+    expect(showsStub("about")).toBe(false);
+  });
+
+  it("marks a stub's metadata noindex, and gives every page its title and canonical link", async () => {
+    const { metadataFor } = await load(false);
+
+    expect(metadataFor("gallery").robots).toEqual({ index: false, follow: true });
+    expect(metadataFor("about").robots).toBeUndefined();
+    expect(metadataFor("programs").alternates).toEqual({ canonical: "/programs" });
+  });
+});
+
+describe("site content gates, in a build that shows placeholders", () => {
+  it("links every page and shows every channel, so layouts can be built and tested", async () => {
+    const { NAV, FOOTER_NAV, PUBLIC_CONTACT, showsStub } = await load(true);
+
+    expect(NAV).toHaveLength(6);
+    expect(FOOTER_NAV.map((link) => link.href)).toContain("/faq");
+    expect(PUBLIC_CONTACT.whatsappUrl).toMatch(/^https:\/\/wa\.me\//);
+    expect(showsStub("gallery")).toBe(false);
+  });
+});

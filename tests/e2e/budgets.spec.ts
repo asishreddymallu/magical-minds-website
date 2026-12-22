@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
+import { INNER_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
 import { expect, test } from "./fixtures";
 import { scrollNearJourney } from "./journey-helpers";
 
 /**
- * Byte budgets for the home page (docs/PLAN.md, Phase 5 "Budgets at a glance"), measured on the
- * production build the suite runs against. `next start` compresses its responses with gzip, and
+ * Byte budgets for the home page (docs/PLAN.md, Phase 5 "Budgets at a glance") and the inner pages
+ * (Phase 7, "Budgets"), measured on the production build the suite runs against. `next start` compresses its responses with gzip, and
  * Resource Timing's `encodedBodySize` is the body as it came over the wire, so these are gzip bytes.
  * Measured once, at 375px on a returning visit (no loader): most parents visit on Android phones
  * (DESIGN.md §1). A KB here is 1,024 bytes.
@@ -21,7 +22,10 @@ const KB = 1024;
  * its press was CSS. The cap is now D16's 262.6 KB (docs/PLAN.md, Phase 6), because the same commit
  * built twice differs by a few bytes: the module ids the bundler assigns change from build to build
  * (6b's commit gave 268,365 B and then 268,369 B), so a cap a few bytes away fails builds that change
- * nothing.
+ * nothing. 7a moved GSAP out of the shared layout into the home page's own HomeScrollBridge (D23) and
+ * measured 262.41 KB: the same scripts, so the same cap. Its link previews are plain files in public/og:
+ * `next/og` routes, or even static `opengraph-image.png` files, split the shared chunks further and
+ * took the page to 263.4 KB (src/lib/seo/og-card.ts).
  */
 const JS_BEFORE_LOAD_BUDGET = 262.6 * KB;
 
@@ -35,8 +39,8 @@ const HOME_DOCUMENT_BUDGET = 37.0 * KB;
 
 /**
  * The Journey's motion layer (5b, and 5c's desktop scene): the scripts its JourneyLoader island asks
- * for once the page has loaded (docs/PLAN.md, D7). GSAP and Lenis load site-wide before `load`, so
- * this is Journey code alone. 5b used 3.6 KB of it.
+ * for once the page has loaded (docs/PLAN.md, D7). GSAP (on the home page, D23) and Lenis (site-wide)
+ * load before `load`, so this is Journey code alone. 5b used 3.6 KB of it.
  */
 const JOURNEY_MOTION_BUDGET = 15 * KB;
 
@@ -51,6 +55,23 @@ const STARS_PLAYER_BUDGET = 4 * KB;
  */
 const HOME_LIVE_BUDGET = 10 * KB;
 
+/**
+ * JS fetched before `load` on each inner page (docs/PLAN.md, Phase 7): 202.68 KB in 10 scripts once
+ * GSAP had left the shared layout (D23; 249.46 KB at 6c), plus 0.5 KB for the bundler's build-to-build
+ * drift (D16). No inner page has a client component of its own yet; they share one set of scripts.
+ */
+const INNER_JS_BEFORE_LOAD_BUDGET = 203.2 * KB;
+
+/** An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its eight level rows, gets more from 7b. */
+const INNER_DOCUMENT_BUDGET: Record<(typeof INNER_PAGE_KEYS)[number], number> = {
+  about: 15 * KB,
+  programs: 30 * KB,
+  competitions: 15 * KB,
+  gallery: 15 * KB,
+  faq: 15 * KB,
+  contact: 15 * KB,
+};
+
 /** The files one `import()` asks for go out together: the chunk is what was requested within this of its script. */
 const SAME_IMPORT_MS = 20;
 
@@ -63,14 +84,15 @@ interface Transfer {
   decoded: number;
 }
 
-interface HomeTransfers {
+interface PageTransfers {
   document: Transfer;
   scriptsBeforeLoad: Transfer[];
+  stylesheetsBeforeLoad: Transfer[];
 }
 
-/** What the home page fetched, read once `load` has finished. */
-async function homeTransfers(page: Page): Promise<HomeTransfers> {
-  await page.goto("/", { waitUntil: "load" });
+/** What a page fetched, read once `load` has finished. */
+async function transfersOf(page: Page, path: string): Promise<PageTransfers> {
+  await page.goto(path, { waitUntil: "load" });
   await page.waitForFunction(() => {
     const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     return navigation !== undefined && navigation.loadEventEnd > 0;
@@ -82,10 +104,11 @@ async function homeTransfers(page: Page): Promise<HomeTransfers> {
       encoded: entry.encodedBodySize,
       decoded: entry.decodedBodySize,
     });
-    const scriptsBeforeLoad = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
-      .filter((entry) => new URL(entry.name).pathname.endsWith(".js") && entry.responseEnd <= navigation.loadEventStart)
-      .map(transfer);
-    return { document: transfer(navigation), scriptsBeforeLoad };
+    const beforeLoad = (extension: string) =>
+      (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+        .filter((entry) => new URL(entry.name).pathname.endsWith(extension) && entry.responseEnd <= navigation.loadEventStart)
+        .map(transfer);
+    return { document: transfer(navigation), scriptsBeforeLoad: beforeLoad(".js"), stylesheetsBeforeLoad: beforeLoad(".css") };
   });
 }
 
@@ -120,30 +143,30 @@ async function scriptsFetched(page: Page, { nearJourney = false } = {}): Promise
 
 const kb = (bytes: number) => `${(bytes / KB).toFixed(1)} KB`;
 const total = (transfers: Transfer[]) => transfers.reduce((sum, { encoded }) => sum + encoded, 0);
+const listed = (transfers: Transfer[]) => transfers.map(({ path, encoded }) => `${path.split("/").pop()} ${kb(encoded)}`).join(", ");
+
+/** Measured compressed, or the budget means nothing. */
+function expectCompressed(transfers: Transfer[]) {
+  for (const transfer of transfers.filter(({ decoded }) => decoded > COMPRESSION_THRESHOLD)) {
+    expect(transfer.encoded, `${transfer.path} came uncompressed`).toBeLessThan(transfer.decoded);
+  }
+}
 
 test.describe("home page byte budgets (375px, returning visit)", () => {
   test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
 
   test("JS fetched before load stays within budget", async ({ page }, testInfo) => {
-    const { scriptsBeforeLoad } = await homeTransfers(page);
+    const { scriptsBeforeLoad } = await transfersOf(page, "/");
     const bytes = total(scriptsBeforeLoad);
-    testInfo.annotations.push({
-      type: "JS before load",
-      description: `${kb(bytes)} gz in ${scriptsBeforeLoad.length} scripts: ${scriptsBeforeLoad
-        .map(({ path, encoded }) => `${path.split("/").pop()} ${kb(encoded)}`)
-        .join(", ")}`,
-    });
+    testInfo.annotations.push({ type: "JS before load", description: `${kb(bytes)} gz in ${scriptsBeforeLoad.length} scripts: ${listed(scriptsBeforeLoad)}` });
 
     expect(scriptsBeforeLoad.length, "the page fetched no scripts before load").toBeGreaterThan(0);
-    // Measured compressed, or the budget means nothing.
-    for (const script of scriptsBeforeLoad.filter(({ decoded }) => decoded > COMPRESSION_THRESHOLD)) {
-      expect(script.encoded, `${script.path} came uncompressed`).toBeLessThan(script.decoded);
-    }
+    expectCompressed(scriptsBeforeLoad);
     expect(bytes, `JS before load is ${kb(bytes)} gz`).toBeLessThanOrEqual(JS_BEFORE_LOAD_BUDGET);
   });
 
   test("the home document stays within budget", async ({ page }, testInfo) => {
-    const { document } = await homeTransfers(page);
+    const { document } = await transfersOf(page, "/");
     testInfo.annotations.push({ type: "home document", description: `${kb(document.encoded)} gz (${kb(document.decoded)} raw)` });
 
     expect(document.encoded, "the document came uncompressed").toBeLessThan(document.decoded);
@@ -222,4 +245,35 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
     expect(chunk.some(({ path }) => path.endsWith(".css")), "its stylesheet comes with it, after load, not in the page's head").toBe(true);
     expect(bytes, `the home sections' chunk is ${kb(bytes)} gz`).toBeLessThanOrEqual(HOME_LIVE_BUDGET);
   });
+});
+
+test.describe("inner page byte budgets (375px, returning visit)", () => {
+  test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
+
+  for (const key of INNER_PAGE_KEYS as readonly PageKey[]) {
+    const { path } = PAGES[key];
+    const documentBudget = INNER_DOCUMENT_BUDGET[key as keyof typeof INNER_DOCUMENT_BUDGET];
+
+    test(`${path}: JS before load and the document stay within budget, with no stylesheet of its own`, async ({ page }, testInfo) => {
+      const { document, scriptsBeforeLoad, stylesheetsBeforeLoad } = await transfersOf(page, path);
+      const home = await transfersOf(page, "/");
+      const homeSheets = new Set(home.stylesheetsBeforeLoad.map(({ path: sheet }) => sheet));
+      const ownSheets = stylesheetsBeforeLoad.filter(({ path: sheet }) => !homeSheets.has(sheet));
+      const scripts = total(scriptsBeforeLoad);
+      testInfo.annotations.push(
+        { type: "JS before load", description: `${kb(scripts)} gz in ${scriptsBeforeLoad.length} scripts: ${listed(scriptsBeforeLoad)}` },
+        { type: "document", description: `${kb(document.encoded)} gz (${kb(document.decoded)} raw)` },
+        { type: "stylesheets", description: listed(stylesheetsBeforeLoad) },
+      );
+
+      expect(scriptsBeforeLoad.length, "the page fetched no scripts before load").toBeGreaterThan(0);
+      expectCompressed([...scriptsBeforeLoad, document]);
+      expect(scripts, `JS before load is ${kb(scripts)} gz`).toBeLessThanOrEqual(INNER_JS_BEFORE_LOAD_BUDGET);
+      expect(document.encoded, `the document is ${kb(document.encoded)} gz`).toBeLessThanOrEqual(documentBudget);
+
+      // Only the site-wide stylesheet. A route's own would be named in the prefetch of every page linking to
+      // it, so those pages (home among them) would preload it, never apply it, and Chrome would warn.
+      expect(ownSheets, "the page loads a stylesheet the home page does not").toEqual([]);
+    });
+  }
 });

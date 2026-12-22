@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GalleryStrip } from "@/components/home/GalleryStrip";
 import { Hero } from "@/components/home/Hero";
+import { HomeScrollBridge } from "@/components/home/HomeScrollBridge";
 import { Stats } from "@/components/home/Stats";
 import { Testimonials } from "@/components/home/Testimonials";
 import { WhyAbacus } from "@/components/home/WhyAbacus";
@@ -8,16 +9,14 @@ import { Journey } from "@/components/journey/Journey";
 import { JourneyEnd } from "@/components/journey/JourneyEnd";
 import { Main } from "@/components/layout/Main";
 import { GALLERY } from "@/content/gallery";
-import { SITE_NAME } from "@/content/site";
 import { STATS } from "@/content/stats";
 import { TESTIMONIALS } from "@/content/testimonials";
 import { type GatedEntry, sectionMode } from "@/lib/content/publish";
+import { metadataFor } from "@/lib/content/site-content";
 import { SHOW_PLACEHOLDER_CONTENT } from "@/lib/env/placeholder-content";
 import { publicEnv } from "@/lib/env/public-env";
 
-export const metadata: Metadata = {
-  title: { absolute: `${SITE_NAME}: online abacus classes for children` },
-};
+export const metadata: Metadata = metadataFor("home");
 
 /**
  * The home page, in the order of DESIGN.md §9: the hero, why abacus, the content sections (stats, a
@@ -30,6 +29,8 @@ export default function HomePage() {
 
   return (
     <Main>
+      {/* GSAP drives smooth scroll here only: no other page loads it (docs/PLAN.md, Phase 7, D23). */}
+      <HomeScrollBridge />
       <Hero />
       <WhyAbacus />
       <Stats content={STATS} mode={modeOf(STATS.published, STATS.items)} />

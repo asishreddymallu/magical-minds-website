@@ -6,6 +6,7 @@ import { useRef, useSyncExternalStore, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Star } from "@/components/ui/Star";
 import type { NavLink } from "@/content/site";
+import type { PublicContact } from "@/lib/content/contact-gate";
 import { cx } from "@/lib/cx";
 import { isActivePath } from "@/lib/links";
 import { DURATION } from "@/lib/motion/tokens";
@@ -18,6 +19,8 @@ interface MobileMenuProps {
   open: boolean;
   onClose: () => void;
   links: readonly NavLink[];
+  /** The contact channels this build may show (D25). */
+  contact: PublicContact;
   pathname: string;
   portalUrl: string;
   /** The button that opened the sheet; it gets focus back on close. */
@@ -48,7 +51,7 @@ function CloseIcon() {
  * and a contact block at the bottom. Focus, Escape, scroll lock and the inert page behind it live
  * in useSheetBehaviour.
  */
-export function MobileMenu({ open, onClose, links, pathname, portalUrl, returnFocusRef }: MobileMenuProps) {
+export function MobileMenu({ open, onClose, links, contact, pathname, portalUrl, returnFocusRef }: MobileMenuProps) {
   const isClient = useIsClient();
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +123,7 @@ export function MobileMenu({ open, onClose, links, pathname, portalUrl, returnFo
             <LoginButton href={portalUrl} tone="dark" className="w-full" />
           </div>
 
-          <MobileMenuContact />
+          <MobileMenuContact contact={contact} />
         </motion.div>
       )}
     </AnimatePresence>,

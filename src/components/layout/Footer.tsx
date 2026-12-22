@@ -3,11 +3,11 @@ import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { NewTabHint } from "@/components/ui/NewTabHint";
 import { Star } from "@/components/ui/Star";
-import { CONTACT, FOOTER_LINKS, SITE_BLURB, SITE_NAME, SOCIAL_LINKS, WHATSAPP } from "@/content/site";
-import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { DEMO_CTA, SITE_BLURB, SITE_NAME } from "@/content/site";
+import { hasDirectChannel } from "@/lib/content/contact-gate";
+import { FOOTER_NAV, PUBLIC_CONTACT } from "@/lib/content/site-content";
+import { cx } from "@/lib/cx";
 import { Logo } from "./Logo";
-
-const WHATSAPP_URL = buildWhatsAppUrl(WHATSAPP.number, WHATSAPP.message);
 
 /** 44px-high tap target, muted until hovered. */
 const FOOTER_LINK_CLASSES =
@@ -36,12 +36,23 @@ function Constellation() {
   );
 }
 
+/** The columns from 1024px: the logo's wider one, then one per list. Written out, so Tailwind sees each class. */
+const LG_COLUMNS: Record<number, string> = {
+  2: "lg:grid-cols-[1.5fr_1fr]",
+  3: "lg:grid-cols-[1.5fr_1fr_1fr]",
+  4: "lg:grid-cols-[1.5fr_1fr_1fr_1fr]",
+};
+
 /**
  * Navy-950 footer: a "Book a free demo" call to action (except on a page that ends with its own),
  * then the logo, a short line, quick links, contact and socials. It is a CTA zone, so the floating
- * WhatsApp button hides here (the footer has its own link).
+ * WhatsApp button hides here (the footer has its own link). The links and channels are the ones this
+ * build may show (docs/PLAN.md, Phase 7, D24 and D25): a column with nothing in it is left out.
  */
 export function Footer() {
+  const { phone, email, whatsappUrl, socials } = PUBLIC_CONTACT;
+  const hasChannels = hasDirectChannel(PUBLIC_CONTACT);
+  const columns = 2 + (hasChannels ? 1 : 0) + (socials.length > 0 ? 1 : 0);
   return (
     <footer data-surface="dark" data-cta-zone className="relative overflow-hidden bg-navy-950 pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]">
       <Constellation />
@@ -62,13 +73,13 @@ export function Footer() {
               Book a free demo class and watch your child fall in love with numbers.
             </p>
           </div>
-          {/* Goes to the contact page until the booking form (Phase 7) has a place of its own. */}
-          <Button href="/contact" tone="dark" className="self-start md:self-auto">
-            Book a free demo
+          {/* The contact page, where the booking form (Phase 8) will be. */}
+          <Button href={DEMO_CTA.href} tone="dark" className="self-start md:self-auto">
+            {DEMO_CTA.label}
           </Button>
         </div>
 
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className={cx("grid gap-12 md:grid-cols-2", LG_COLUMNS[columns])}>
           <div>
             <Logo tone="dark" />
             <p className="mt-5 max-w-xs text-navy-200">{SITE_BLURB}</p>
@@ -77,7 +88,7 @@ export function Footer() {
           <nav aria-label="Footer">
             <ColumnHeading>Quick links</ColumnHeading>
             <ul className="mt-3">
-              {FOOTER_LINKS.map((link) => (
+              {FOOTER_NAV.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className={FOOTER_LINK_CLASSES}>
                     {link.label}
@@ -87,41 +98,51 @@ export function Footer() {
             </ul>
           </nav>
 
-          <div>
-            <ColumnHeading>Say hello</ColumnHeading>
-            <ul className="mt-3">
-              <li>
-                <a href={CONTACT.phoneHref} className={FOOTER_LINK_CLASSES}>
-                  {CONTACT.phoneDisplay}
-                </a>
-              </li>
-              <li>
-                <a href={CONTACT.emailHref} className={FOOTER_LINK_CLASSES}>
-                  {CONTACT.email}
-                </a>
-              </li>
-              <li>
-                <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK_CLASSES}>
-                  WhatsApp
-                  <NewTabHint />
-                </a>
-              </li>
-            </ul>
-          </div>
+          {hasChannels ? (
+            <div>
+              <ColumnHeading>Say hello</ColumnHeading>
+              <ul className="mt-3">
+                {phone ? (
+                  <li>
+                    <a href={phone.href} className={FOOTER_LINK_CLASSES}>
+                      {phone.label}
+                    </a>
+                  </li>
+                ) : null}
+                {email ? (
+                  <li>
+                    <a href={email.href} className={FOOTER_LINK_CLASSES}>
+                      {email.label}
+                    </a>
+                  </li>
+                ) : null}
+                {whatsappUrl ? (
+                  <li>
+                    <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK_CLASSES}>
+                      WhatsApp
+                      <NewTabHint />
+                    </a>
+                  </li>
+                ) : null}
+              </ul>
+            </div>
+          ) : null}
 
-          <div>
-            <ColumnHeading>Follow along</ColumnHeading>
-            <ul className="mt-3">
-              {SOCIAL_LINKS.map((link) => (
-                <li key={link.label}>
-                  <a href={link.href} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK_CLASSES}>
-                    {link.label}
-                    <NewTabHint />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {socials.length > 0 ? (
+            <div>
+              <ColumnHeading>Follow along</ColumnHeading>
+              <ul className="mt-3">
+                {socials.map((link) => (
+                  <li key={link.label}>
+                    <a href={link.href} target="_blank" rel="noopener noreferrer" className={FOOTER_LINK_CLASSES}>
+                      {link.label}
+                      <NewTabHint />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
 
         <p className="mt-16 border-t border-white/10 pt-6 text-small text-navy-200">© {SITE_NAME}</p>

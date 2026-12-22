@@ -28,38 +28,52 @@ export const NAV_LINKS = [
 /** The footer lists every route, including the FAQ that the navbar leaves out. */
 export const FOOTER_LINKS = [...NAV_LINKS, { label: "FAQ", href: "/faq" }] as const satisfies readonly NavLink[];
 
-export const CONTACT = {
-  /** PLACEHOLDER */
-  phoneDisplay: "+91 00000 00000",
-  /** PLACEHOLDER */
-  phoneHref: "tel:+910000000000",
-  /** PLACEHOLDER (example.com is reserved, so this can never reach a real inbox) */
-  email: "hello@example.com",
-  emailHref: "mailto:hello@example.com",
-} as const;
-
 /** The demo call to action. On phones the floating bar (FloatingActions) carries it on every page. */
 export const DEMO_CTA = { label: "Book a free demo", href: "/contact" } as const;
 
-export const WHATSAPP = {
-  /** PLACEHOLDER: full international number, digits only (country code first). */
-  number: "910000000000",
-  /** Pre-filled in the chat box when a parent taps the button. */
-  message: "Hi! I'd like to know about abacus classes for my child.",
-} as const;
+/** Pre-filled in the WhatsApp chat box when a parent taps a WhatsApp link. */
+export const WHATSAPP_MESSAGE = "Hi! I'd like to know about abacus classes for my child.";
+
+/** A way to reach the academy: what a visitor reads, and the link it opens. */
+export interface ContactLink {
+  label: string;
+  href: string;
+  /** Marks an invented stand-in (docs/PLAN.md, Phase 7, D25). Removing it is the act of publishing the real detail. */
+  placeholder?: true;
+}
 
 /** Picks the icon for a link (see `SocialIcon`). */
 export type SocialNetwork = "instagram" | "facebook" | "youtube";
 
-export interface SocialLink {
-  label: string;
-  href: string;
+export interface SocialLink extends ContactLink {
   network: SocialNetwork;
 }
 
-/** PLACEHOLDER: these point at each platform's home page until the real profile URLs arrive. */
-export const SOCIAL_LINKS = [
-  { label: "Instagram", href: "https://www.instagram.com/", network: "instagram" },
-  { label: "Facebook", href: "https://www.facebook.com/", network: "facebook" },
-  { label: "YouTube", href: "https://www.youtube.com/", network: "youtube" },
-] as const satisfies readonly SocialLink[];
+export interface ContactDetails {
+  /** Set true once the academy has confirmed the details below; a channel still marked `placeholder` stays out of production. */
+  published: boolean;
+  phone: ContactLink;
+  email: ContactLink;
+  /** The full international number, digits only (country code first). */
+  whatsapp: { number: string; placeholder?: true };
+  socials: readonly SocialLink[];
+}
+
+/**
+ * Every contact channel, gated like the home page's content (docs/PLAN.md, Phase 7, D25): production
+ * shows only a confirmed channel, in the footer, the floating WhatsApp button, the phone menu and
+ * /contact. The stand-ins can never reach a real person: the number is all zeros and example.com is
+ * reserved, and the published-build scan fails if either reaches a production build.
+ */
+export const CONTACT_DETAILS: ContactDetails = {
+  published: false,
+  phone: { label: "+91 00000 00000", href: "tel:+910000000000", placeholder: true },
+  email: { label: "hello@example.com", href: "mailto:hello@example.com", placeholder: true },
+  whatsapp: { number: "910000000000", placeholder: true },
+  /** PLACEHOLDER: each platform's home page until the real profile URLs arrive. */
+  socials: [
+    { label: "Instagram", href: "https://www.instagram.com/", network: "instagram", placeholder: true },
+    { label: "Facebook", href: "https://www.facebook.com/", network: "facebook", placeholder: true },
+    { label: "YouTube", href: "https://www.youtube.com/", network: "youtube", placeholder: true },
+  ],
+};

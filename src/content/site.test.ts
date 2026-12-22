@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { HERO } from "./home";
 import { JOURNEY_END } from "./journey";
-import { CONTACT, DEMO_CTA, FOOTER_LINKS, NAV_LINKS, SOCIAL_LINKS, WHATSAPP } from "./site";
+import { CONTACT_DETAILS, DEMO_CTA, FOOTER_LINKS, NAV_LINKS, WHATSAPP_MESSAGE } from "./site";
 
 describe("site content", () => {
   it("lists the navbar links in the order DESIGN.md gives", () => {
@@ -33,28 +33,42 @@ describe("site content", () => {
   });
 
   it("uses the friendly pre-filled WhatsApp message", () => {
-    expect(WHATSAPP.message).toBe("Hi! I'd like to know about abacus classes for my child.");
+    expect(WHATSAPP_MESSAGE).toBe("Hi! I'd like to know about abacus classes for my child.");
   });
 
   it("gives WhatsApp a number that builds a valid link", () => {
-    const url = new URL(buildWhatsAppUrl(WHATSAPP.number, WHATSAPP.message));
+    const url = new URL(buildWhatsAppUrl(CONTACT_DETAILS.whatsapp.number, WHATSAPP_MESSAGE));
     expect(url.hostname).toBe("wa.me");
   });
 
   it("gives every contact channel an href its label can be reached with", () => {
-    expect(CONTACT.phoneHref).toMatch(/^tel:\+\d+$/);
-    expect(CONTACT.emailHref).toBe(`mailto:${CONTACT.email}`);
+    expect(CONTACT_DETAILS.phone.href).toMatch(/^tel:\+\d+$/);
+    expect(CONTACT_DETAILS.email.href).toBe(`mailto:${CONTACT_DETAILS.email.label}`);
   });
 
   it("gives every social link a name and an https URL", () => {
-    expect(SOCIAL_LINKS.length).toBeGreaterThan(0);
-    for (const link of SOCIAL_LINKS) {
+    expect(CONTACT_DETAILS.socials.length).toBeGreaterThan(0);
+    for (const link of CONTACT_DETAILS.socials) {
       expect(link.label).not.toBe("");
       expect(new URL(link.href).protocol).toBe("https:");
     }
   });
 
+  it("keeps every stand-in marked until the academy confirms the details (D25)", () => {
+    const stillStandIns = [CONTACT_DETAILS.phone, CONTACT_DETAILS.email, CONTACT_DETAILS.whatsapp, ...CONTACT_DETAILS.socials];
+    if (CONTACT_DETAILS.published) return;
+    for (const entry of stillStandIns) expect(entry.placeholder).toBe(true);
+  });
+
+  it("never lets a published channel be a stand-in that could reach a stranger", () => {
+    const channels = [CONTACT_DETAILS.phone, CONTACT_DETAILS.email, CONTACT_DETAILS.whatsapp];
+    for (const channel of channels) {
+      const text = JSON.stringify(channel);
+      if (text.includes("00000") || text.includes("example.com")) expect(channel.placeholder).toBe(true);
+    }
+  });
+
   it("names each social network, so an icon can be chosen for it", () => {
-    expect(SOCIAL_LINKS.map((link) => link.network)).toEqual(["instagram", "facebook", "youtube"]);
+    expect(CONTACT_DETAILS.socials.map((link) => link.network)).toEqual(["instagram", "facebook", "youtube"]);
   });
 });

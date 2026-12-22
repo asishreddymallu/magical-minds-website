@@ -2,7 +2,8 @@
  * The one place GSAP is configured. Import gsap and its plugins from here, never from "gsap"
  * directly, so the plugins and brand eases are always registered.
  *
- * Every page loads this module before `load`, so it holds only what the whole site uses. A plugin
+ * The home page loads this module before `load` (its hero, and HomeScrollBridge); the inner pages never
+ * do (docs/PLAN.md, Phase 7, D23). It holds only what more than one scene uses. A plugin
  * only one scene needs (SplitText, say) is imported and registered by that scene's own lazy chunk
  * (DESIGN.md §6, docs/PLAN.md D9).
  */

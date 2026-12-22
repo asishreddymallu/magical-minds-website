@@ -8,9 +8,12 @@ import { Navbar } from "@/components/layout/Navbar";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { FloatingActions } from "@/components/layout/FloatingActions";
 import { AppProviders } from "@/components/providers/AppProviders";
+import { PAGES } from "@/content/pages";
 import { SITE_NAME } from "@/content/site";
+import { NAV, PUBLIC_CONTACT } from "@/lib/content/site-content";
 import { DEVICE_HEAD_SCRIPT } from "@/lib/device/device-script";
 import { publicEnv } from "@/lib/env/public-env";
+import { OG_LOCALE, ogImages } from "@/lib/seo/metadata";
 
 /** One inline script, so Phase 10's CSP needs one hash. Each part has its own try/catch. */
 const HEAD_SCRIPT = `${LOADER_HEAD_SCRIPT};${DEVICE_HEAD_SCRIPT}`;
@@ -33,6 +36,8 @@ export const metadata: Metadata = {
   description:
     "Online abacus classes that make maths feel like magic. Your child's journey, from the starting line to the stars.",
   applicationName: SITE_NAME,
+  // For a page without metadata of its own, the 404: the home page's card. Every page sets its own.
+  openGraph: { type: "website", siteName: SITE_NAME, locale: OG_LOCALE, images: ogImages(PAGES.home) },
 };
 
 export const viewport: Viewport = {
@@ -59,9 +64,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SkipLink />
           {/* A fixed overlay with nothing focusable in it, so it does not change the Tab order. */}
           <Loader />
-          <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
+          <Navbar portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} links={NAV} contact={PUBLIC_CONTACT} />
           {children}
-          <FloatingActions />
+          <FloatingActions whatsappUrl={PUBLIC_CONTACT.whatsappUrl} />
         </AppProviders>
       </body>
     </html>

@@ -12,6 +12,7 @@ const root = () => document.documentElement;
 beforeEach(() => {
   window.sessionStorage.clear();
   root().removeAttribute(FIRST_VISIT_ATTRIBUTE);
+  window.history.replaceState(null, "", "/");
 });
 
 afterEach(() => {
@@ -72,6 +73,33 @@ describe("loader head script", () => {
 
     expect(runHeadScript).not.toThrow();
     expect(root().hasAttribute(FIRST_VISIT_ATTRIBUTE)).toBe(false);
+  });
+
+  it("shows the loader on the home page only: a first visit to an inner page is marked seen, not loaded (D29)", () => {
+    window.history.replaceState(null, "", "/about");
+
+    runHeadScript();
+
+    expect(root().hasAttribute(FIRST_VISIT_ATTRIBUTE)).toBe(false);
+    expect(window.sessionStorage.getItem(FIRST_VISIT_STORAGE_KEY)).toBe("1");
+  });
+
+  it("then shows no loader on the home page later in that session", () => {
+    window.history.replaceState(null, "", "/faq");
+    runHeadScript();
+    window.history.replaceState(null, "", "/");
+
+    runHeadScript();
+
+    expect(root().hasAttribute(FIRST_VISIT_ATTRIBUTE)).toBe(false);
+  });
+
+  it("shows it on the home page with a hash or a query, which are not part of the path", () => {
+    window.history.replaceState(null, "", "/?ref=share#stars");
+
+    runHeadScript();
+
+    expect(root().hasAttribute(FIRST_VISIT_ATTRIBUTE)).toBe(true);
   });
 
   it("is a single self-contained expression with no template leftovers", () => {

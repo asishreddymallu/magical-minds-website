@@ -2,23 +2,15 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-interface FakeTrigger {
-  trigger?: Element;
-  kill: () => void;
-}
-
 const mocks = vi.hoisted(() => ({
   pathname: "/",
   lenis: undefined as { scrollTo: (target: number, options: object) => void } | undefined,
-  triggers: [] as FakeTrigger[],
-  refresh: vi.fn(),
+  notify: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("lenis/react", () => ({ useLenis: () => mocks.lenis }));
-vi.mock("@/lib/motion/gsap", () => ({
-  ScrollTrigger: { getAll: () => mocks.triggers, refresh: mocks.refresh },
-}));
+vi.mock("./scroll-coordination", () => ({ notifyRouteChange: mocks.notify }));
 
 import { RouteChangeReset } from "./RouteChangeReset";
 
@@ -34,11 +26,10 @@ function navigate() {
 beforeEach(() => {
   mocks.pathname = "/";
   mocks.lenis = { scrollTo };
-  mocks.triggers = [];
-  mocks.refresh.mockClear();
+  mocks.notify.mockClear();
   scrollTo.mockClear();
   window.history.replaceState(null, "", "/");
-  // Run animation frames immediately so the deferred refresh is observable.
+  // Run animation frames immediately so the deferred notice is observable.
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     callback(0);
     return 1;
@@ -56,7 +47,7 @@ describe("RouteChangeReset", () => {
     render(<RouteChangeReset />);
 
     expect(scrollTo).not.toHaveBeenCalled();
-    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
 
   it("jumps Lenis to the top without animating after a route change", () => {
@@ -65,27 +56,10 @@ describe("RouteChangeReset", () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, { immediate: true, force: true });
   });
 
-  it("remeasures ScrollTrigger after the new page has laid out", () => {
+  it("tells the route-change listeners once the new page has laid out", () => {
     navigate();
 
-    expect(mocks.refresh).toHaveBeenCalledOnce();
-  });
-
-  it("kills triggers whose element has left the page, and only those", () => {
-    const attached = document.createElement("section");
-    document.body.append(attached);
-    const detached = document.createElement("section");
-    const stale: FakeTrigger = { trigger: detached, kill: vi.fn() };
-    const live: FakeTrigger = { trigger: attached, kill: vi.fn() };
-    const triggerless: FakeTrigger = { kill: vi.fn() };
-    mocks.triggers = [stale, live, triggerless];
-
-    navigate();
-
-    expect(stale.kill).toHaveBeenCalledOnce();
-    expect(live.kill).not.toHaveBeenCalled();
-    expect(triggerless.kill).not.toHaveBeenCalled();
-    attached.remove();
+    expect(mocks.notify).toHaveBeenCalledOnce();
   });
 
   it("keeps the scroll position when the URL has a hash, which something else is scrolling to", () => {
@@ -94,7 +68,7 @@ describe("RouteChangeReset", () => {
     navigate();
 
     expect(scrollTo).not.toHaveBeenCalled();
-    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.notify).toHaveBeenCalledOnce();
   });
 
   it("falls back to the window when Lenis is not ready yet", () => {

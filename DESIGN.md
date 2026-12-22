@@ -149,8 +149,8 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 ### Approved effects (taken from our reference reels)
 | Effect | Where |
 |---|---|
-| **Bead-count loader** (0→100) + text orbiting the logo + push reveal | First visit only (sessionStorage), max 2.5s |
-| **Mask rise** headings | Every section heading, except the home hero H1: it is the page's LCP element, so it is in place at first paint (docs/PLAN.md, Phase 4, D2) |
+| **Bead-count loader** (0→100) + text orbiting the logo + push reveal | The home page only, on the first visit of a session (sessionStorage), max 2.5s. A session that starts on an inner page, where search results and shared links land, never sees it (docs/PLAN.md, Phase 7, D29) |
+| **Mask rise** headings | Every section heading, except the H1s: the home hero's is the page's LCP element, so it is in place at first paint (docs/PLAN.md, Phase 4, D2), and so is each inner page's H1 with the intro under it (Phase 7) |
 | **Word stagger** | Hero sub-line |
 | **Scramble decode** numbers | Sums, stats, answers; digits shuffle and land on the right answer |
 | **Letter bounce** | Kid-facing words only ("Starters!", "You did it!") |
@@ -162,7 +162,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **Day/night toggle** (sun ↔ moon) | Navbar; switching to night jumps to the Stars |
 | **SVG path draw** | The golden path connecting the 8 levels |
 | **Flash Anzan mini-game** | "Why abacus": digits flash one at a time, the visitor types the total, and gets a friendly result with a scrambled answer and a star burst. Never more than 3 flashes a second |
-| **Marker highlight** | A hand-drawn gold underline that draws in under a key phrase. Two phrases on the home page, no more: "in their heads" and "starts here" |
+| **Marker highlight** | A hand-drawn gold underline that draws in under a key phrase. Two phrases on the home page, no more: "in their heads" and "starts here". At most one on each inner page, under a phrase in an h2, never the H1, which is in place at first paint (docs/PLAN.md, Phase 7, D27) |
 | **Carousel depth** | Testimonials: the active card rests at the heading's left edge; the cards beside it are smaller and fainter (and blurred on large screens) |
 
 ### Banned
@@ -250,8 +250,11 @@ Cloudflare Turnstile, and a friendly success state with a star burst.
 | `/gallery` | Infinite gallery: achievements, trophies, class moments |
 | `/faq` | Parent questions |
 | `/contact` | Book a free demo, WhatsApp, phone, email, social links |
+| `/privacy`, `/terms` | Plain-language drafts for parents, marked "Draft, under review", needed before the demo form collects anyone's details. Production answers 404 until they are approved (docs/PLAN.md, Phase 7, D32) |
 
 Stats, testimonials and gallery photos are only shown once the academy has supplied real ones, with written permission (docs/PLAN.md, Phase 6): until then production leaves those sections out. There is never an invented testimonial or number on the live site.
+
+The same rule holds on every page (docs/PLAN.md, Phase 7). A page with nothing real on it yet (Gallery, FAQ) says so in a line and points to the demo; production leaves it out of the nav, the footer and the sitemap and asks search engines not to index it (D24). A contact channel (phone, email, WhatsApp, a social profile) shows only once the academy has confirmed it, so there is no WhatsApp button until there is a number (D25).
 
 ---
 

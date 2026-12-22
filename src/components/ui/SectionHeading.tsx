@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { PlaceholderBadge } from "@/components/home/PlaceholderBadge";
+import { PlaceholderBadge } from "@/components/ui/PlaceholderBadge";
 
 interface SectionHeadingProps {
   /** The h2's id, which its section names with `aria-labelledby`. */

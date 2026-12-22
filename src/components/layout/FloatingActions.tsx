@@ -4,9 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { NewTabHint } from "@/components/ui/NewTabHint";
-import { DEMO_CTA, WHATSAPP } from "@/content/site";
+import { DEMO_CTA } from "@/content/site";
 import { DURATION, SPRING } from "@/lib/motion/tokens";
-import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { useLoaderActive } from "@/components/loader/loader-state";
 import { useMenuState } from "./menu-state";
 
@@ -15,8 +14,6 @@ import { useMenuState } from "./menu-state";
  * form, and the footer (which has its own WhatsApp link). Mark them with this attribute.
  */
 const CTA_ZONE_SELECTOR = "[data-cta-zone]";
-
-const WHATSAPP_URL = buildWhatsAppUrl(WHATSAPP.number, WHATSAPP.message);
 
 /** The WhatsApp button's press: a quick spring dip. The pill's is the same dip in CSS (globals.css). */
 const PRESS = { whileTap: { scale: 0.95 }, transition: SPRING } as const;
@@ -103,8 +100,10 @@ function ChatIcon() {
  * press is CSS, so it adds no JS before `load`. Brand colours only (DESIGN.md §2). They hide while the
  * mobile menu is open, while a CTA zone is on screen, while the first-visit loader shows (they then
  * appear as the loader slides away) and while the flash game's answer field has focus (flash-game.css).
+ * Without a confirmed WhatsApp number (docs/PLAN.md, Phase 7, D25) only the pill is drawn, so from 768px
+ * nothing shows.
  */
-export function FloatingActions() {
+export function FloatingActions({ whatsappUrl }: { whatsappUrl?: string }) {
   const { open: menuOpen } = useMenuState();
   const { ready, inZone } = useCtaZoneInView();
   const loaderActive = useLoaderActive();
@@ -125,19 +124,21 @@ export function FloatingActions() {
           <Link href={DEMO_CTA.href} className="floating-action floating-demo">
             {DEMO_CTA.label}
           </Link>
-          <motion.a
-            {...PRESS}
-            href={WHATSAPP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-whatsapp-button
-            className="floating-action"
-          >
-            <ChatIcon />
-            {/* Icon only on phones; the link's name is still this text, plus the new-tab hint. */}
-            <span className="sr-only md:not-sr-only">Chat on WhatsApp</span>
-            <NewTabHint />
-          </motion.a>
+          {whatsappUrl ? (
+            <motion.a
+              {...PRESS}
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-whatsapp-button
+              className="floating-action"
+            >
+              <ChatIcon />
+              {/* Icon only on phones; the link's name is still this text, plus the new-tab hint. */}
+              <span className="sr-only md:not-sr-only">Chat on WhatsApp</span>
+              <NewTabHint />
+            </motion.a>
+          ) : null}
         </motion.div>
       )}
     </AnimatePresence>

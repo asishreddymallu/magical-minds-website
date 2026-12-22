@@ -1,12 +1,13 @@
 /**
- * Checks a plain production build (no PLACEHOLDER_CONTENT) for stand-in content (docs/PLAN.md,
- * Phase 6, the trust rule: no made-up testimonials, figures or photos on the live site). It reads
- * what the build serves for the home page, and fails if any of it carries a marker that only a
- * stand-in produces. `npm run build:published` runs it right after `next build`, and the gate does too.
+ * Checks a plain production build (no PLACEHOLDER_CONTENT) for stand-in content (docs/PLAN.md, the
+ * trust rule of Phase 6, widened to every page in Phase 7: no made-up testimonials, figures, photos or
+ * contact details on the live site). It reads what the build serves for every page, the 404, robots.txt
+ * and sitemap.xml, plus the client files, and fails if any of it carries a marker only a stand-in
+ * produces. `npm run build:published` runs it right after `next build`, and the gate does too.
  *
  * Usage: node scripts/check-published-build.mjs [project folder]   (the folder holding .next; default: here)
  *
- * It reads the page and the client files, not the server bundle: the server bundle holds the code for
+ * It reads the pages and the client files, not the server bundle: the server bundle holds the code for
  * the stand-in branch whether or not it ever runs, so it would always match.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ import { join, relative } from "node:path";
 
 const ROOT = process.argv[2] ?? process.cwd();
 const NEXT = join(ROOT, ".next");
-const HOME_DIR = join(NEXT, "server", "app");
+const APP_DIR = join(NEXT, "server", "app");
 
 /**
  * Text that only a stand-in produces: the badge's words and attribute, and the gallery's file path.
@@ -22,8 +23,33 @@ const HOME_DIR = join(NEXT, "server", "app");
  */
 const STAND_IN_MARKERS = ["PLACEHOLDER", "data-placeholder-badge", "images/gallery/"];
 
-/** Something every real home page holds, so an empty or wrong folder cannot pass for a clean one. */
-const HOME_PAGE_PROOF = 'id="journey-end"';
+/**
+ * The launch check (D25): the stand-in contact details, which must never reach a live page. The number
+ * is all zeros and example.com is reserved, so neither could reach the academy. Written out whole, as the
+ * site writes them: a bare run of zeros is common in a page (the abacus's bead steps, "00000 00100").
+ */
+const CONTACT_STAND_INS = ["+91 00000 00000", "+910000000000", "wa.me/910000000000", "example.com"];
+
+/**
+ * What the build serves for each page, and something each real page holds, so an empty or wrong folder
+ * cannot pass for a clean one. `name` is the file name under .next/server/app.
+ */
+const PAGES = [
+  { name: "index", proof: 'id="journey-end"' },
+  { name: "about", proof: 'data-page="about"' },
+  { name: "programs", proof: 'data-page="programs"' },
+  { name: "competitions", proof: 'data-page="competitions"' },
+  { name: "gallery", proof: 'data-page="gallery"' },
+  { name: "faq", proof: 'data-page="faq"' },
+  { name: "contact", proof: 'data-page="contact"' },
+  { name: "_not-found", proof: "find that page" },
+];
+
+/** The crawlers' files: what the build serves for each (`.body`), and what each must hold. */
+const CRAWL_FILES = [
+  { name: "robots.txt.body", proof: "User-Agent" },
+  { name: "sitemap.xml.body", proof: "<urlset" },
+];
 
 /** Every file under `dir` (none if it is missing) that `keep` accepts. */
 function filesUnder(dir, keep = () => true) {
@@ -35,32 +61,58 @@ function filesUnder(dir, keep = () => true) {
   });
 }
 
+/** Fails unless `file` exists and holds `proof`. */
+function requireProof(file, proof, what) {
+  if (!existsSync(file) || !readFileSync(file, "utf8").includes(proof)) {
+    throw new Error(`${relative(ROOT, file)} is missing or is not ${what}: this check would prove nothing.`);
+  }
+}
+
+/** The served files of every page, after checking each is really there. */
+function pageFiles() {
+  return PAGES.flatMap(({ name, proof }) => {
+    const html = join(APP_DIR, `${name}.html`);
+    requireProof(html, proof, `the ${name} page`);
+    return [html, join(APP_DIR, `${name}.rsc`), ...filesUnder(join(APP_DIR, `${name}.segments`))];
+  });
+}
+
+function crawlFiles() {
+  return CRAWL_FILES.map(({ name, proof }) => {
+    const file = join(APP_DIR, name);
+    requireProof(file, proof, name.replace(".body", ""));
+    return file;
+  });
+}
+
+/** Each marker found, as "file: marker". */
+function findMarkers(files, markers) {
+  return files.flatMap((file) => {
+    const text = readFileSync(file, "utf8");
+    return markers.filter((marker) => text.includes(marker)).map((marker) => `${relative(ROOT, file)}: "${marker}"`);
+  });
+}
+
 function main() {
   if (!existsSync(join(NEXT, "BUILD_ID"))) {
     throw new Error(`No build in ${NEXT}. Run \`npm run build:published\` first.`);
   }
-  const homeHtml = join(HOME_DIR, "index.html");
-  if (!existsSync(homeHtml) || !readFileSync(homeHtml, "utf8").includes(HOME_PAGE_PROOF)) {
-    throw new Error(`${relative(ROOT, homeHtml)} is missing or is not the home page: this check would prove nothing.`);
-  }
+  const served = [...pageFiles(), ...crawlFiles()].filter(existsSync);
+  const clientFiles = filesUnder(join(NEXT, "static"), (file) => /\.(js|css|html)$/.test(file));
+  const files = [...served, ...clientFiles];
 
-  const files = [
-    homeHtml,
-    join(HOME_DIR, "index.rsc"),
-    ...filesUnder(join(HOME_DIR, "index.segments")),
-    ...filesUnder(join(NEXT, "static"), (file) => /\.(js|css|html)$/.test(file)),
-  ].filter(existsSync);
-
-  const found = files.flatMap((file) => {
-    const text = readFileSync(file, "utf8");
-    return STAND_IN_MARKERS.filter((marker) => text.includes(marker)).map((marker) => `${relative(ROOT, file)}: "${marker}"`);
-  });
-  if (found.length > 0) {
-    throw new Error(
-      `The production build ships stand-in content (a section is published, or was built with PLACEHOLDER_CONTENT=show):\n  ${found.join("\n  ")}`,
-    );
-  }
-  console.log(`Production build is clean: ${files.length} files hold no stand-in content.`);
+  const standIns = findMarkers(files, STAND_IN_MARKERS);
+  const contacts = findMarkers(files, CONTACT_STAND_INS);
+  const problems = [
+    ...(standIns.length > 0
+      ? [`Stand-in content (a section is published, or the build was made with PLACEHOLDER_CONTENT=show):\n  ${standIns.join("\n  ")}`]
+      : []),
+    ...(contacts.length > 0
+      ? [`Stand-in contact details (src/content/site.ts, CONTACT_DETAILS: a channel is published while still a stand-in):\n  ${contacts.join("\n  ")}`]
+      : []),
+  ];
+  if (problems.length > 0) throw new Error(`The production build is not fit to launch.\n${problems.join("\n")}`);
+  console.log(`Production build is clean: ${files.length} files, ${PAGES.length} pages, hold no stand-in content.`);
 }
 
 try {
