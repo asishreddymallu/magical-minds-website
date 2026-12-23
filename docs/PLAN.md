@@ -14,7 +14,7 @@
 | 5 | The Journey | done (5a–5d) |
 | 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
 | 7 | Inner pages | done (7a 231488c, 7b 365dd84, 7c 5c66ae4, 7d 0277845) |
-| 8 | Book-a-demo form | in progress: approved 2026-12-23; 8a built 2026-12-23, not committed |
+| 8 | Book-a-demo form | in progress: approved 2026-12-23; 8a 3310390; 8b built 2026-12-23, not committed |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
 
@@ -2536,7 +2536,7 @@ Strict-Transport-Security: max-age=63072000; includeSubDomains   (preload once t
 2. The privacy notice's open lines (7c's item 6), plus the processors and the retention period (D43).
 3. The reply hours, if the thank-you should promise a time.
 
-### 8a as built (2026-12-23, not committed)
+### 8a as built (2026-12-23)
 
 Every response carries the security headers and the CSP, built by `src/lib/security/headers.ts` (a pure module, imported by `next.config.ts`) for the build's target: local and production, Vercel preview, or `next dev`. Every e2e test now fails if its page breaks the CSP. Turnstile's origin is already allowed, for 8c.
 
@@ -2655,6 +2655,133 @@ Best practices did not drop: `/contact` 100 as at 7c, home 100 on a first visit 
 - *The first preview with these headers:* run the check (above), and look at the Vercel Toolbar there: it should load, and sign in through its window, with no CSP line in the console. Its sources are Vercel's documented ones and the preview's COOP allows its window, but neither has met a real preview yet.
 - *Phase 10:* HSTS `includeSubDomains` and `preload` once the domain is known; `check:headers --target=production` after each production deploy.
 - *8b and 8c:* the no-JS path answers on `/contact` (never a redirect off the site: `form-action 'self'`); Turnstile is already allowed.
+
+### 8b as built (2026-12-23, not committed)
+
+The server side of the booking form: the Server Action and everything behind it (the checks, Turnstile, storage, the email, the logging), the launch proof, the secrets scan, the portal's SQL and the setup checklist. **The page does not change:** `/contact` still shows 7c's slot, and no page imports the action yet (only its test does), so no build carries it until 8c wires the form.
+
+**The no-JS proof, first (the plan's top risk).** Before anything else was built, a throwaway `useActionState` form went into `/contact`, which is static (○) under `cacheComponents`, and was posted from Chromium with JavaScript off and on (`next start` on a `PLACEHOLDER_CONTENT=show` build):
+- *JavaScript off:* the POST answers 200 `text/html`, the whole page re-rendered with the action's state, still on `/contact`, the typed value kept; a second post works the same. No CSP violation.
+- *JavaScript on:* the POST answers 200 `text/x-component`, the same states.
+- *What the no-JS post carries:* `$ACTION_REF_1`, `$ACTION_1:0` (the action's id), `$ACTION_1:1` (**the previous state, as JSON, from a hidden field**) and `$ACTION_KEY`. So without JavaScript the previous state is whatever the visitor sends: the action never reads it (`_previous`), and a test proves a forged one changes nothing.
+- *Not proved here:* how Vercel routes a no-JS POST to a prerendered page. `docs/portal/SETUP.md` §7 checks it on the first preview that carries the form (8c).
+
+**The whole path, end to end (an integration spike, then removed).** With everything below built, a bare form wired to `bookDemo` went into `/contact` for one `build:e2e` (still static, ○), served by `next start` with the e2e settings and `PLACEHOLDER_CONTENT=show`, and posted seven times from Chromium:
+
+| Post | Answer | Row in `.next/demo-requests.local.jsonl` | Email in the outbox |
+|---|---|---|---|
+| No JavaScript, valid, no token | 200 `text/html`, `sent` | Yes, `verified: false` | Yes, "Not spam-checked…" |
+| No JavaScript, phone `12345` | 200 `text/html`, `invalid` (`not-indian-mobile`), the typed values kept | No | No |
+| JavaScript, valid, Cloudflare's test token | 200 `text/x-component`, `sent` | Yes, `verified: true` | Yes |
+| The same phone again | `sent` | No (`duplicate`) | No |
+| The honeypot filled | `sent` | No | No |
+| A refused token | `check-failed`, the values kept | No | No |
+| No consent | `invalid` (`consent: missing`) | No | No |
+
+- Each row holds exactly the table's columns (`+91…` phone, the band, the time or null, both versions, `verified`, `status: new`).
+- Neither email holds a phone number; each holds the first name, the band, the time and the portal link.
+- The server's output was nine JSON lines (`demo_request` and `demo_notify`, codes only); no name, phone or part of either.
+- No CSP violation. The no-JS POST answers `Cache-Control: no-cache, no-store, max-age=0, must-revalidate` (the page's GET keeps its `s-maxage`), so a parent's answer is never cached.
+- `check:secrets` on that build: none of the stand-ins in 147 served files, with the form on `/contact` carrying the test site key.
+- The first run answered `closed` to all seven: the server had the settings but not `PLACEHOLDER_CONTENT`, so at run time `/privacy` counted as hidden (see the deviations). With it, the table above.
+- Then the wiring was taken out: `git diff` on the page is empty, and no page imports the action.
+
+**The request, step by step** (`src/lib/demo/submit.ts`, `handleDemoRequest`; `src/app/(pages)/contact/actions.ts` only wires in `headers()`, `after()` and the settings):
+
+| Step | Answer to the page | Stored | Email | Log line (`outcome`) |
+|---|---|---|---|---|
+| Not form data | `try-again`, empty | No | No | `invalid`, reason `not-form-data` |
+| The form is closed (no settings, or `/privacy` not served) | `closed` | No | No | `closed` |
+| Each field read as text, cut to a cap (name 200, phone 40, token 2048…); a file counts as empty | | | | |
+| Honeypot (`mm_extra`, a name autofill will not fill) filled | `sent` (as if) | No | No | `honeypot` |
+| A field fails the schema | `invalid`: each field's code, the typed values | No | No | `invalid` |
+| A token, refused by Turnstile | `check-failed`, the values | No | No | `check-failed` + reason |
+| A token, Cloudflare unreachable | `try-again`, the values (fails closed) | No | No | `error` + reason |
+| No token (no JavaScript) | carries on, `verified = false` (D39) | | | |
+| Stored | `sent`, first name | Yes | After the response (`after()`) | `sent` |
+| Same phone within 24 h | `sent` | No | No | `duplicate` |
+| 30 already in the last hour, or a request without a token when 5 without one already came in the last hour | `try-again` | No | No | `busy` |
+| The store fails | `try-again` | No | No | `error` + its code |
+| Preview (dry run) | `sent`, marked `dryRun` | No | No | `dry-run` |
+| Anything throws | `try-again`, the values | | | `error`, `unexpected` |
+
+The email goes only after a request is stored, never instead of storing; its failure is logged (`demo_notify`, `notify-failed` + code) and never undoes the request.
+
+**Where each deployment sends a request** (`src/lib/demo/deps.ts`):
+
+| Deployment | Turnstile | Store | Email |
+|---|---|---|---|
+| Local / e2e, test keys | Offline: Cloudflare's documented test-secret answers, no network | `.next/demo-requests.local.jsonl` | `.next/demo-outbox.local.jsonl` |
+| Local, real keys | Cloudflare, action and hostname checked | Same file | Same outbox |
+| Preview (test keys, no store settings: D42) | Cloudflare (test secret) | Dry run | None |
+| Preview with the portal's settings (the pre-launch check) | Cloudflare (test secret) | Supabase | Resend |
+| Production | Cloudflare, action `book_demo` and the request's host checked | Supabase | Resend |
+
+A local build never calls Supabase or Resend, whatever is set.
+
+**The settings** (`src/lib/env/parse-demo-env.ts`, read once by `demo-env.ts`, server-only): eight variables, none `NEXT_PUBLIC_`. None set → the form is closed. Once any is set, the Turnstile pair is required, and the database's three and the email's three are each all-or-none. A test key mixed with a real one is refused. Every format is checked: Turnstile keys, `sb_publishable_` (and `sb_secret_` refused by name, D37), a 32-character secret, `re_`, the addresses. **Production** also needs the database and the email, and refuses Cloudflare's test keys, every `sentinel` value and a database URL that is not https or is localhost. Every problem is listed at once, and the message points to `docs/portal/SETUP.md`. `src/lib/demo/form-gate.ts` (server-only) opens the form only when the settings are valid **and** `/privacy` is served.
+
+**Turnstile** (`turnstile.ts`): `siteverify` with the secret, the token, the visitor's IP (`x-real-ip`, else the first `x-forwarded-for`) and an idempotency key; 4 s timeout; one retry, with the same key, on a dropped connection or Cloudflare's `internal-error` only (a timeout fails closed at once). With real keys the answer's `action` must be `book_demo` and its `hostname` the host the request came to. Cloudflare's test secrets answer `example.com` with no action, so those two checks apply with real keys only.
+
+**Storage:**
+- *Supabase* (`store-supabase.ts`): one `fetch` to `POST {SUPABASE_URL}/rest/v1/rpc/submit_demo_request`, `apikey` = the publishable key, the website's secret in the body, 5 s timeout; an error status, a timeout or an unexpected reply becomes a code.
+- *Dry run* (`store-dry-run.ts`): answers `stored`, keeps nothing.
+- *File* (`store-file.ts`): JSON lines shaped like the table's rows, under the same 24 h and 30/h rules; one write at a time per file (a queue shared by every request).
+- *The portal's SQL* (`docs/portal/demo-requests.sql`, in the portal's header style; nothing run yet):
+  - the table, every check mirroring the website's (age bands, times, the phone's form, the name's length, no control character and no leading `=`, `+`, `-` or `@` in the name, status);
+  - `submit_demo_request`: `security definer`, `set search_path = ''`; it compares the secret's SHA-256 with `demo_submit_secret_sha256` in Vault (42501 otherwise), takes a transaction lock, then answers `duplicate` (the same phone within 24 h), `busy` (30 in the last hour, or 5 unverified when this one is unverified) or `stored`, and returns no row;
+  - RLS on; every privilege revoked from `public`, `anon`, `authenticated` and `service_role`, then `execute` on the function to `anon` alone, and `select`, `delete` and `update (status)` to `authenticated` under `is_admin()` policies; a trigger stamps `contacted_at` and `closed_at`;
+  - retention (D43): a nightly Supabase Cron job (03:00 India) deletes requests older than 6 months, or closed for more than a day;
+  - the by-hand Vault step, read-only checks, an undo block, and the portal page's spec (`/admin/demo-requests`).
+  - `tests/unit/demo-requests-sql.test.ts` holds it to the website: the bands and times, the name and phone checks, the function's arguments (names and order, from `rpcArguments`), its answers and limits, who may call it, the table's grants, and no secret in the file.
+
+**Logging** (`log.ts`): one JSON line per submission, `{"event":"demo_request","outcome":…,"verified":…,"reason":…}`, built field by field from codes, so nothing else can ride along; `check-failed` and `busy` at `warn`, `error` at `error`, the rest at `info`; one `demo_notify` line per email. `submit.test.ts` drives every path above with `console` spied (`log`, `info`, `warn`, `error`, `debug`, `trace`), with distinctive values and failures whose messages carry the name, the phone in both forms and the token, and fails if any line holds the name, either part of it, the phone in any form, the token, the honeypot's text, the age band or the time, or a key other than the four.
+
+**The email** (`notify.ts`, sent through Resend's API with a plain `fetch`, 8 s timeout): subject "New demo request" (no name); the parent's first name, the child's age band, the best time, "Not spam-checked: it was sent without JavaScript, so Turnstile could not check it." when `verified` is false, and a link to `/admin/demo-requests` on the portal's address. **No phone number:** the notice has no field for one, and a test proves a phone passed by mistake does not appear. HTML-escaped. A local build writes it to the outbox instead.
+
+**The launch proof and the scans:**
+- `npm run check:launch` adds a blocker: `/contact` must carry `data-demo-slot="form"`, the proof that a production build had `/privacy` published and the form's settings set. A plain `build:published` lists it and passes.
+- The production scan (`check-published-build.mjs`) fails on Cloudflare's five test site keys and on `sentinel-e2e` anywhere a visitor could read; a unit test holds its key list to `TURNSTILE_TEST_SITE_KEYS`.
+- `npm run check:secrets` (`scripts/check-secrets.mjs`, new, in the gate after `build:e2e`): reads every value in `tests/e2e/demo-form.env` but the site key, and fails, naming the file and the variable and never printing the value, if one is in `.next/static` or any prerendered page, RSC payload, segment, crawl file or recorded headers; it also looks for the database's host on its own. It refuses a missing or empty build, and says so when `/contact` has no form (no page has rendered with the values yet: true of every 8b build but the spike's).
+- `tests/e2e/demo-form.env` (new): Cloudflare's always-pass invisible test pair and a `sentinel-e2e` stand-in for each of the six others. `build:e2e` loads it with `node --env-file`; Playwright's `webServer` passes the same values to `next start` (the action reads them at request time). A unit test proves it opens the form on a local build and that Production refuses every value in it.
+- `next.config.ts`: `experimental.serverActions.bodySizeLimit: "16kb"` (the form's fields come to a few kilobytes; the default is 1 MB).
+
+**Content:** `src/content/demo-form.ts` holds the age bands (D36, provisional, in one constant the schema and the SQL are built from), the times, the consent box's words and version, every label, hint, error and outcome. `PRIVACY_VERSION` in `src/content/legal.ts`. `consent.test.ts` pins a SHA-256 of the privacy notice's words and of the consent box's to their versions. The form's words go through the deny-list (`confirmed-copy.test.ts`), with explicit exceptions: the age bands and the 10-digit and 60-letter limits are the form's own rules (pinned by a test), and "Best time to reach you" (the plan's label) is not a superlative.
+
+**The gate** (`PLACEHOLDER_CONTENT=show`, 4 workers):
+- `lint`, `typecheck`: clean.
+- `test:coverage`: 157 files, **2,451 tests**, all passing; 100% of statements, branches, functions and lines.
+- `build:published` and its scan: "Production build is clean: 98 files, 8 pages"; four launch blockers listed, the booking form's among them; `/contact` still static (○).
+- `build:e2e` (with `tests/e2e/demo-form.env`), then `check:secrets`: none of the seven values in 146 served files, and the note that `/contact` has no form yet.
+- `test:e2e --workers=4`: **1,317 passed, 264 skipped, 9 failed** (15.9 min). All nine were timeouts or long-task limits in the Journey, Stars and mobile-menu tests, none of which 8b touches. They ran while another project's performance tests had the machine at a load average of about 90–108 on 24 cores. Rerun with `--last-failed --workers=4` once the load fell to 12–18: **9 passed** (30 s). So 1,326 passed in all, the same count as 8a.
+- `npm run check:launch` on the production build: fails, as it should, listing four blockers: no published contact channel, the booking form not shown, `/privacy` and `/terms` not published.
+
+**Deviations from the plan:**
+- *The gate's name:* `demoFormGate()` (pure, `form-state.ts`) and `DEMO_FORM_GATE` (server-only), not `demoFormState()`: the state is the action's answer (`DemoFormState`).
+- *The gate is worked out twice:* at build time for the static page, and again at run time, where the action's module loads. On Vercel both read the same variables. A local `next start` must be given the build's settings **and** `PLACEHOLDER_CONTENT`, or the page shows the form and the action answers `closed` (the spike's first run did exactly that; `form-gate.ts` says so).
+- *A second hourly cap, for requests without a token:* 5 an hour (`UNVERIFIED_HOURLY_CAP`), inside the same database call, so a no-JS flood cannot fill the 30 and lock real parents out (from the security review). A real parent without JavaScript is rare; D39's alternative stays the answer if spam comes that way.
+- *The firewall rule (SETUP.md §6) covers every POST, any path,* not only `/contact`: a Server Action can be posted to any page's path.
+- *Codes, not words, in the state:* `invalid` carries each field's error code and 8c renders the words from `content/demo-form.ts`, so the state stays small and the words stay in one place.
+- *Local builds call nothing:* with test keys, Turnstile is emulated offline from Cloudflare's documented test-secret behaviour ("the fake"), and the email goes to an outbox file the e2e tests can read.
+- *One Turnstile retry,* on a dropped connection or `internal-error`, with the same idempotency key.
+- *Action and hostname* are checked with real keys only (test keys answer `example.com`).
+- *Retention:* a closed request goes after a day, not at the next night's run, so a close by mistake can be undone.
+- *The e2e settings* are an env file loaded with `node --env-file`, not a wrapper script.
+- *`/admin/demo-requests`* is this repo's assumption for the portal page (`PORTAL_DEMO_REQUESTS_PATH`); the SQL file specifies the page there.
+- *Previews:* D42's form shows on a preview only while `/privacy` is served there, which means `PLACEHOLDER_CONTENT=show` on Preview until the notice is published (SETUP.md says so).
+
+**The security review** (`ecc:security-reviewer`, on everything above): no CRITICAL or HIGH. Fixed: the unverified cap and the firewall rule's scope (MEDIUM, above); the honeypot's name (`website` invites autofill and password managers); the name's rules (it must start with a letter, and refuses digits, `<`, `>`, `@`, links, control characters, bidirectional marks and unassigned or private-use characters; the table refuses a leading `=`, `+`, `-` or `@`, against formula injection in an export); `0.0.0.0` and `[::]` count as local addresses for the database URL; `import "server-only"` in every module that holds a setting or a secret; a strict host pattern before the host reaches Turnstile's hostname check; SETUP.md's Production-like preview only with Deployment Protection on, removed straight after; a note on Postgres's `log_parameter_max_length_on_error`, and that a variable exported in the shell wins over `tests/e2e/demo-form.env`. Accepted: a deployment that is not on Vercel counts as local (the site deploys on Vercel only; a local build calls nothing outside).
+
+**For 8c:**
+- The privacy draft says the form asks for "three things" (name, phone, child's age); the form also asks for an optional best time. Update the draft's words with the form (a new `PRIVACY_VERSION`, and its hash in `consent.test.ts`).
+- Once the form renders on the e2e build, make `check:secrets` require `data-demo-slot="form"` on `/contact` instead of noting its absence.
+- `DemoSlot` gains the `form` state; the closed slot stays 7c's.
+- Playwright's `webServer` gets `PLACEHOLDER_CONTENT` from the shell (the gate exports it): once e2e tests post the form, put `PLACEHOLDER_CONTENT=show` in its `env` too, so the action is open whatever the shell holds.
+
+**Left for later:**
+- Vercel's handling of a no-JS POST to the prerendered `/contact` (SETUP.md §7, on the first 8c preview), including that its answer comes back `no-store`, as it does locally.
+- The Supabase store and the email, first run for real on a Production-like preview after your setup (SETUP.md §7.3), then in Phase 10.
+- The firewall rule (SETUP.md §6), if the Vercel plan offers rate limiting (D46).
 
 ## Phase 9: Mobile, accessibility and performance (Medium)
 

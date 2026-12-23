@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { loadEnvConfig } from "@next/env";
 import { defineConfig, devices } from "@playwright/test";
 
@@ -7,6 +9,9 @@ loadEnvConfig(process.cwd());
 /** E2E runs against a production build on its own port, so it never clashes with `npm run dev` (3001). */
 const PORT = Number(process.env.E2E_PORT ?? 3101);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
+
+/** The booking form's settings the e2e build was made with (`npm run build:e2e`): the server reads them again at request time. */
+const DEMO_FORM_ENV = parseEnv(readFileSync("tests/e2e/demo-form.env", "utf8")) as Record<string, string>;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -39,6 +44,7 @@ export default defineConfig({
     ? undefined
     : {
         command: `npx next start -p ${PORT}`,
+        env: DEMO_FORM_ENV,
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,

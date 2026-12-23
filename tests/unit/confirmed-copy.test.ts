@@ -8,6 +8,8 @@ import { CONTACT_CHANNELS_SECTION, CONTACT_DEMO_SLOT, CONTACT_STUDENTS_SECTION }
 import { FAQ_GROUPS, FAQ_STILL_WONDERING } from "@/content/faq";
 import { GALLERY_PAGE_SECTION } from "@/content/gallery";
 import { LIGHTBOX } from "@/content/lightbox";
+import { AGE_BANDS, BEST_TIMES, CONSENT_BOX, DEMO_FORM_ERRORS, DEMO_FORM_FIELDS, DEMO_FORM_OUTCOMES } from "@/content/demo-form";
+import { NAME_LIMITS } from "@/lib/demo/schema";
 import { UNCONFIRMED } from "./helpers/unconfirmed";
 
 /**
@@ -37,6 +39,49 @@ const PRODUCTION_WORDS: Record<string, string> = {
   "gallery page": [PAGES.gallery.description, PAGES.gallery.headline, PAGES.gallery.intro, PAGES.gallery.stubIntro].join(" "),
   "the photos and their viewer": [...Object.values(GALLERY_PAGE_SECTION), ...Object.values(LIGHTBOX)].join(" "),
 };
+
+/** Every string in a nested object of words. */
+const wordsOf = (value: unknown): string[] =>
+  typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(wordsOf) : [];
+
+/**
+ * The booking form's words (Phase 8). A few trip a rule without making a claim, so each skips only that
+ * rule: the age bands (D36, provisional) and the limits a mobile number and a name must keep are the form's
+ * own rules, and "Best time to reach you" (the plan's label) asks for the parent's time, not a superlative.
+ */
+const FORM_WORDS = [...wordsOf({ DEMO_FORM_FIELDS, DEMO_FORM_ERRORS, DEMO_FORM_OUTCOMES, CONSENT_BOX }), ...wordsOf([AGE_BANDS, BEST_TIMES].flat().map(({ label }) => label))];
+const FORM_EXCEPTIONS: ReadonlyArray<readonly [words: string, rule: string]> = [
+  ...AGE_BANDS.map(({ label }) => [label, "a number"] as const),
+  [DEMO_FORM_FIELDS.phone.hint, "a number"],
+  [DEMO_FORM_ERRORS.phone["not-indian-mobile"], "a number"],
+  [DEMO_FORM_ERRORS.name["too-long"], "a number"],
+  [DEMO_FORM_FIELDS.time.legend, "a guarantee or a superlative"],
+];
+const isException = (words: string, rule: string) => FORM_EXCEPTIONS.some(([exempt, exemptRule]) => exempt === words && exemptRule === rule);
+
+describe("the booking form's words (Phase 8)", () => {
+  it("claim nothing the academy has not confirmed", () => {
+    expect(FORM_WORDS.length).toBeGreaterThan(25);
+    for (const words of FORM_WORDS) {
+      for (const [what, pattern] of UNCONFIRMED) if (!isException(words, what)) expect(words, what).not.toMatch(pattern);
+    }
+  });
+
+  it("skips a rule only where the words would trip it, so no exception outlives its words", () => {
+    for (const [words, rule] of FORM_EXCEPTIONS) {
+      const found = UNCONFIRMED.find(([name]) => name === rule);
+      expect(found, rule).toBeDefined();
+      expect(words, rule).toMatch(found?.[1] ?? /$^/);
+    }
+  });
+
+  it("state only the form's own rules in numbers", () => {
+    expect(AGE_BANDS.map(({ label }) => label).every((label) => /^\d{1,2} (to \d{1,2}|or younger|or older)$/.test(label))).toBe(true);
+    expect(DEMO_FORM_FIELDS.phone.hint).toMatch(/^10 digits\. [^\d]*$/);
+    expect(DEMO_FORM_ERRORS.phone["not-indian-mobile"].match(/\d+/g)).toEqual(["10"]);
+    expect(DEMO_FORM_ERRORS.name["too-long"].match(/\d+/g)).toEqual([String(NAME_LIMITS.max)]);
+  });
+});
 
 describe("the confirmed words on About, Programs, Competitions, Contact, the FAQ and the Gallery", () => {
   it.each(Object.entries(PRODUCTION_WORDS))("%s claims nothing the academy has not confirmed", (_name, words) => {

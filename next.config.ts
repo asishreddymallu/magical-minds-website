@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // No "X-Powered-By: Next.js" (docs/PLAN.md, Phase 8a).
   poweredByHeader: false,
+  experimental: {
+    // The booking form is the only Server Action; its fields come to a few kilobytes (docs/PLAN.md, Phase 8b).
+    serverActions: { bodySizeLimit: "16kb" },
+  },
   // Security headers and the CSP on every response, for this build's target (local, preview or production).
   async headers() {
     return [{ source: SECURITY_HEADERS_SOURCE, headers: [...securityHeaders(headerTargetFrom(process.env))] }];

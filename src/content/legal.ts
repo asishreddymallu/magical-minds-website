@@ -36,6 +36,13 @@ export const LEGAL_DRAFT_NOTE = {
   text: "These are plain words that the academy is still checking.",
 } as const;
 
+/**
+ * The version of the privacy notice's words, recorded with every booking request (`privacy_version`,
+ * docs/PLAN.md, Phase 8). Change any word of PRIVACY below, and this must change too: a unit test pins
+ * each version to a hash of the words (src/lib/demo/consent.test.ts).
+ */
+export const PRIVACY_VERSION = "draft-2026-12-23";
+
 export const PRIVACY: LegalDocument = {
   published: false,
   draft: true,

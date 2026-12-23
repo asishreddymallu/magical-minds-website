@@ -9,7 +9,8 @@
  *
  * With `--launch` (`npm run check:launch`) it also fails on what must be settled before the site goes live
  * (docs/PLAN.md, Phase 7c): /contact with no published way to reach the academy (WhatsApp, phone or
- * email), and /privacy or /terms unpublished, or published but still marked a draft (D32). Without it those are listed and the build passes:
+ * email), /privacy or /terms unpublished, or published but still marked a draft (D32), and /contact without
+ * the booking form open (Phase 8: proof that /privacy was published and the form's settings were set). Without it those are listed and the build passes:
  * the site is built and tested with them open, and only a launch must have them closed.
  *
  * It reads the pages and the client files, not the server bundle: the server bundle holds the code for
@@ -46,6 +47,24 @@ const CONTACT_STAND_INS = [
   '"https://www.facebook.com/"',
   '"https://www.youtube.com/"',
 ];
+
+/**
+ * The booking form's test values (docs/PLAN.md, Phase 8): Cloudflare's public Turnstile test site keys, which
+ * pass (or fail) every visitor, and the word every stand-in in the e2e build's settings holds
+ * (tests/e2e/demo-form.env). Neither may reach a live page: Production's form needs real keys. The keys must
+ * match TURNSTILE_TEST_SITE_KEYS in src/lib/env/parse-demo-env.ts (a unit test holds the two together).
+ */
+const FORM_STAND_INS = [
+  "1x00000000000000000000AA",
+  "2x00000000000000000000AB",
+  "1x00000000000000000000BB",
+  "2x00000000000000000000BB",
+  "3x00000000000000000000FF",
+  "sentinel-e2e",
+];
+
+/** The booking form's slot on /contact when the form is open (src/components/pages/contact/DemoSlot.tsx). */
+const FORM_OPEN = 'data-demo-slot="form"';
 
 /**
  * What the build serves for each page, and something each real page holds, so an empty or wrong folder
@@ -165,8 +184,14 @@ function pageFiles() {
 function launchBlockers() {
   const blockers = [];
   const contact = join(APP_DIR, "contact.html");
-  if (!existsSync(contact) || !DIRECT_CHANNEL.test(readFileSync(contact, "utf8"))) {
+  const contactPage = existsSync(contact) ? readFileSync(contact, "utf8") : "";
+  if (!DIRECT_CHANNEL.test(contactPage)) {
     blockers.push("/contact lists no published WhatsApp number, phone number or email: a parent has no way to reach the academy (src/content/site.ts, CONTACT_DETAILS).");
+  }
+  if (!contactPage.includes(FORM_OPEN)) {
+    blockers.push(
+      "/contact does not show the booking form: a production build opens it only once /privacy is published and the form's settings are set for Production (docs/portal/SETUP.md, src/lib/demo/form-gate.ts).",
+    );
   }
   for (const page of LEGAL_PAGES) {
     if (!isPublishedLegal(page)) {
@@ -204,12 +229,19 @@ function main() {
 
   const standIns = findMarkers(files, STAND_IN_MARKERS);
   const contacts = findMarkers(files, CONTACT_STAND_INS);
+  const formValues = findMarkers(files, FORM_STAND_INS);
   const problems = [
     ...(standIns.length > 0
       ? [`Stand-in content (a section is published, or the build was made with PLACEHOLDER_CONTENT=show):\n  ${standIns.join("\n  ")}`]
       : []),
     ...(contacts.length > 0
       ? [`Stand-in contact details (src/content/site.ts, CONTACT_DETAILS: a channel is published while still a stand-in):\n  ${contacts.join("\n  ")}`]
+      : []),
+    ...(formValues.length > 0
+      ? [
+          "The booking form's test values (Production needs the real Turnstile keys, docs/portal/SETUP.md; a local build reads .env.local, " +
+            `so take test keys out of it before a production build):\n  ${formValues.join("\n  ")}`,
+        ]
       : []),
   ];
   const blockers = launchBlockers();

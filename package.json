@@ -23,8 +23,9 @@
     "check:published": "node scripts/check-published-build.mjs",
     "check:launch": "node scripts/check-published-build.mjs --launch",
     "check:headers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-headers.mjs",
-    "build:e2e": "PLACEHOLDER_CONTENT=show next build",
-    "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build:published && npm run build:e2e && npm run test:e2e"
+    "build:e2e": "PLACEHOLDER_CONTENT=show node --env-file=tests/e2e/demo-form.env node_modules/next/dist/bin/next build",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build:published && npm run build:e2e && npm run check:secrets && npm run test:e2e"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
