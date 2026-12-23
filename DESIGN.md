@@ -248,13 +248,13 @@ Cloudflare Turnstile, and a friendly success state with a star burst.
 | `/programs` | The 8 levels in detail, age guidance, class format |
 | `/competitions` | Institute-wide competitions, Sr/Jr categories, past winners |
 | `/gallery` | Infinite gallery: achievements, trophies, class moments |
-| `/faq` | Parent questions |
-| `/contact` | Book a free demo, WhatsApp, phone, email, social links |
+| `/faq` | Parent questions in five groups (classes, levels, competitions, joining, online set-up), each question a native `<details>` with an id for deep links. Every answer is published on its own, only once the academy has signed off its wording (docs/PLAN.md, Phase 7, D31); the fees answer stays unpublished (D33) |
+| `/contact` | The booking slot (`#book-demo`: every "Book a free demo" link on the site lands here), then the channels (WhatsApp, phone, email, social links, reply hours) and a way in for students. No map: the classes are online. Until Phase 8's form, the slot holds a WhatsApp message to book, only when the academy has published a number; the slot keeps its height when the form arrives |
 | `/privacy`, `/terms` | Plain-language drafts for parents, marked "Draft, under review", needed before the demo form collects anyone's details. Production answers 404 until they are approved (docs/PLAN.md, Phase 7, D32) |
 
 Stats, testimonials and gallery photos are only shown once the academy has supplied real ones, with written permission (docs/PLAN.md, Phase 6): until then production leaves those sections out. There is never an invented testimonial or number on the live site.
 
-The same rule holds on every page (docs/PLAN.md, Phase 7). A page with nothing real on it yet (Gallery, FAQ) says so in a line and points to the demo; production leaves it out of the nav, the footer and the sitemap and asks search engines not to index it (D24). A contact channel (phone, email, WhatsApp, a social profile) shows only once the academy has confirmed it, so there is no WhatsApp button until there is a number (D25).
+The same rule holds on every page (docs/PLAN.md, Phase 7). A page with nothing real on it yet (Gallery, FAQ) says so in a line and points to the demo; production leaves it out of the nav, the footer and the sitemap and asks search engines not to index it (D24). A contact channel (phone, email, WhatsApp, a social profile) shows only once the academy has confirmed it, so there is no WhatsApp button until there is a number (D25). The footer's own demo strip steps aside on `/contact`, where the booking slot is the call, and the footer's legal links (Privacy, Terms) appear only once those pages are approved (D32).
 
 ---
 

@@ -8,7 +8,12 @@ const SCRIPT = join(process.cwd(), "scripts", "check-published-build.mjs");
 const CLEAN_HOME = '<main><section id="hero"></section><section id="journey-end"></section></main>';
 const INNER_PAGES = ["about", "programs", "competitions", "gallery", "faq", "contact"];
 /** A section each page with confirmed words holds in production (the scan's proof of the page, 7b). */
-const REAL_SECTION: Record<string, string> = { about: 'id="classes"', programs: 'id="racers"', competitions: 'id="how-it-works"' };
+const REAL_SECTION: Record<string, string> = {
+  about: 'id="classes"',
+  programs: 'id="racers"',
+  competitions: 'id="how-it-works"',
+  contact: 'id="book-demo"',
+};
 
 /** What a clean build serves: every page with the text that proves it is that page, and the crawl files. */
 const CLEAN_FILES: Record<string, string> = {
@@ -37,7 +42,16 @@ function buildWith(files: Record<string, string>, { buildId = true } = {}) {
   return root;
 }
 
-const check = (root: string) => spawnSync(process.execPath, [SCRIPT, root], { encoding: "utf8" });
+const check = (root: string, ...flags: string[]) => spawnSync(process.execPath, [SCRIPT, ...flags, root], { encoding: "utf8" });
+
+/** What the build serves for a legal page production has not published: the not-found page, status 404 (D32). */
+const NOT_FOUND = "<h1>Oops! We can&#x27;t find that page.</h1>";
+/** The contact page with a direct channel listed. */
+const CONTACT_WITH_CHANNEL = '<main data-page="contact" id="book-demo"><ul><li data-channel="whatsapp"></li></ul></main>';
+const PUBLISHED_LEGAL = {
+  "server/app/privacy.html": '<main data-page="privacy"><h1>Privacy</h1><section id="collect"></section></main>',
+  "server/app/terms.html": '<main data-page="terms"><h1>Terms</h1><section id="using"></section></main>',
+};
 
 /** A clean build with these files added or replaced. */
 const cleanWith = (files: Record<string, string> = {}) => buildWith({ ...CLEAN_FILES, ...files });
@@ -72,7 +86,7 @@ describe("scripts/check-published-build.mjs (the production half of the trust ru
   });
 
   it.each([
-    ["the stand-in phone number", "server/app/contact.html", '<main data-page="contact"><a href="tel:+910000000000">+91 00000 00000</a></main>'],
+    ["the stand-in phone number", "server/app/contact.html", '<main data-page="contact" id="book-demo"><a href="tel:+910000000000">+91 00000 00000</a></main>'],
     ["the stand-in WhatsApp link", "server/app/index.rsc", '1:"https://wa.me/910000000000?text=Hi"'],
     ["the stand-in email address", "server/app/about.html", '<main data-page="about" id="classes"><a href="mailto:hello@example.com">x</a></main>'],
     ["a stand-in channel in the sitemap", "server/app/sitemap.xml.body", "<urlset><url><loc>https://example.com/</loc></url></urlset>"],
@@ -107,5 +121,153 @@ describe("scripts/check-published-build.mjs (the production half of the trust ru
     const result = check(cleanWith({ [file]: text }));
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`is not ${named}`);
+  });
+
+  it("needs the contact page's booking slot, which every demo link lands on, as proof of the page", () => {
+    const result = check(cleanWith({ "server/app/contact.html": '<main data-page="contact"></main>' }));
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("is not the contact page");
+  });
+});
+
+describe("the legal pages (D32)", () => {
+  it("passes whether production answers 404 for them, or publishes them, or builds neither", () => {
+    for (const legal of [
+      { "server/app/privacy.html": NOT_FOUND, "server/app/terms.html": NOT_FOUND },
+      PUBLISHED_LEGAL,
+      {},
+    ]) {
+      const result = check(cleanWith(legal));
+      expect(result.status, result.stderr).toBe(0);
+    }
+  });
+
+  it("tells the real page from a stub that has its data-page, and from the not-found page by its status", () => {
+    const stub = '<main data-page="privacy" data-stub="">This page is being written.</main>';
+    const stubbed = check(cleanWith({ "server/app/privacy.html": stub, "server/app/privacy.meta": '{"status":200}' }));
+    expect(stubbed.status).toBe(1);
+    expect(stubbed.stderr).toContain("neither the privacy page nor the not-found page");
+
+    // The not-found page's words are in every page's data: with a 200 recorded for it, it is no 404.
+    const wrongStatus = check(cleanWith({ "server/app/privacy.html": NOT_FOUND, "server/app/privacy.meta": '{"status":200}' }));
+    expect(wrongStatus.status).toBe(1);
+    expect(check(cleanWith({ "server/app/privacy.html": NOT_FOUND, "server/app/privacy.meta": '{"status":404}' })).status).toBe(0);
+    expect(check(cleanWith({ ...PUBLISHED_LEGAL, "server/app/privacy.meta": '{"status":200}' })).status).toBe(0);
+  });
+
+  it("fails on a page that is neither the real one nor the not-found page, so a half-made page never ships", () => {
+    const result = check(cleanWith({ "server/app/privacy.html": "<main>a draft</main>" }));
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("neither the privacy page nor the not-found page");
+  });
+
+  it.each([
+    ["the page", "server/app/terms.html", '<main data-page="terms"><section id="using">PLACEHOLDER. Fees.</section></main>'],
+    ["its payload", "server/app/privacy.rsc", '1:"PLACEHOLDER"'],
+    ["a segment of it", "server/app/terms.segments/_tree.segment.rsc", "data-placeholder-badge"],
+  ])("fails when %s carries a stand-in, a legal draft's open lines included", (_what, file, text) => {
+    const result = check(cleanWith({ ...PUBLISHED_LEGAL, [file]: text }));
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(file);
+    expect(result.stderr).toContain("Stand-in content");
+  });
+});
+
+describe("the launch check (--launch)", () => {
+  it("lists what is still open without failing the build: no channel on /contact, no legal pages", () => {
+    const result = check(cleanWith());
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Launch blockers, still open");
+    expect(result.stdout).toContain("/contact lists no published WhatsApp number, phone number or email");
+    expect(result.stdout).toContain("/privacy is not published");
+    expect(result.stdout).toContain("/terms is not published");
+    expect(result.stdout).toContain("check:launch");
+  });
+
+  it("fails on every open blocker, naming each", () => {
+    const result = check(cleanWith(), "--launch");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Launch blockers, still open");
+    expect(result.stderr).toContain("/contact lists no published WhatsApp number, phone number or email");
+    expect(result.stderr).toContain("/privacy is not published");
+    expect(result.stderr).toContain("/terms is not published");
+  });
+
+  it("counts a published channel, WhatsApp, phone or email, but not a social profile alone", () => {
+    for (const channel of ["whatsapp", "phone", "email"]) {
+      const contact = `<main data-page="contact" id="book-demo"><li data-channel="${channel}"></li></main>`;
+      const result = check(cleanWith({ "server/app/contact.html": contact, ...PUBLISHED_LEGAL }), "--launch");
+      expect(result.status, `${channel}: ${result.stderr}`).toBe(0);
+    }
+
+    const socialOnly = '<main data-page="contact" id="book-demo"><li data-channel="social"></li><li data-channel="hours"></li></main>';
+    const result = check(cleanWith({ "server/app/contact.html": socialOnly, ...PUBLISHED_LEGAL }), "--launch");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("/contact lists no published");
+    expect(result.stderr).not.toContain("/privacy is not published");
+  });
+
+  it("passes once a channel and both legal pages are published, and says so", () => {
+    const result = check(cleanWith({ "server/app/contact.html": CONTACT_WITH_CHANNEL, ...PUBLISHED_LEGAL }), "--launch");
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("No launch blocker is open.");
+  });
+
+  it("fails for a legal page that is the not-found page, naming only that one", () => {
+    const result = check(cleanWith({ "server/app/contact.html": CONTACT_WITH_CHANNEL, ...PUBLISHED_LEGAL, "server/app/terms.html": NOT_FOUND }), "--launch");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("/terms is not published");
+    expect(result.stderr).not.toContain("/privacy is not published");
+    expect(result.stderr).not.toContain("/contact lists no published");
+  });
+
+  it("counts a stub, and a 200 that is not the page, as unpublished, so a lost notFound() cannot pass", () => {
+    const stubbed = { "server/app/privacy.html": '<main data-page="privacy" data-stub=""></main>', "server/app/privacy.meta": '{"status":200}' };
+    const result = check(cleanWith({ "server/app/contact.html": CONTACT_WITH_CHANNEL, ...PUBLISHED_LEGAL, ...stubbed }), "--launch");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("neither the privacy page nor the not-found page");
+  });
+
+  it("fails for a published legal page still marked as a draft, naming it", () => {
+    const draft = { "server/app/terms.html": '<main data-page="terms"><div role="note" data-legal-draft></div><section id="using"></section></main>' };
+    const result = check(cleanWith({ "server/app/contact.html": CONTACT_WITH_CHANNEL, ...PUBLISHED_LEGAL, ...draft }), "--launch");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('/terms is published but still marked "Draft, under review"');
+    expect(result.stderr).not.toContain("/privacy is");
+    // Without the flag the build passes: the draft note is allowed while the pages are built and tested.
+    expect(check(cleanWith({ "server/app/contact.html": CONTACT_WITH_CHANNEL, ...PUBLISHED_LEGAL, ...draft })).status).toBe(0);
+  });
+
+  it.each([
+    ["a social profile left as its platform's home page", '<a href="https://www.instagram.com/">Instagram</a>'],
+    ["the Facebook stand-in", '<a href="https://www.facebook.com/">Facebook</a>'],
+    ["the YouTube stand-in", '<a href="https://www.youtube.com/">YouTube</a>'],
+    ["a lawyer's note on a legal page", "FOR REVIEW: the age of consent."],
+  ])("fails on %s", (_what, text) => {
+    const result = check(cleanWith({ "server/app/contact.html": `${CONTACT_WITH_CHANNEL}${text}`, ...PUBLISHED_LEGAL }));
+
+    expect(result.status).toBe(1);
+  });
+
+  it("allows a real profile on the same platform", () => {
+    const real = `${CONTACT_WITH_CHANNEL}<a href="https://www.instagram.com/magicalminds">Instagram</a>`;
+
+    expect(check(cleanWith({ "server/app/contact.html": real, ...PUBLISHED_LEGAL }), "--launch").status).toBe(0);
+  });
+
+  it("still fails on a stand-in, with or without the flag", () => {
+    const standIn = { "server/app/contact.html": `${CONTACT_WITH_CHANNEL}<a href="tel:+910000000000">+91 00000 00000</a>`, ...PUBLISHED_LEGAL };
+
+    expect(check(cleanWith(standIn)).status).toBe(1);
+    expect(check(cleanWith(standIn), "--launch").status).toBe(1);
   });
 });

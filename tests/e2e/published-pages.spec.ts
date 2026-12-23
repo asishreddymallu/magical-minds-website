@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { INNER_PAGE_KEYS, PAGES } from "../../src/content/pages";
-import { FOOTER_LINKS, NAV_LINKS } from "../../src/content/site";
+import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES } from "../../src/content/pages";
+import { CONTACT_DEMO_SLOT } from "../../src/content/contact";
+import { DEMO_CTA, FOOTER_LINKS, NAV_LINKS } from "../../src/content/site";
 import { isLinked, pageStatus } from "../../src/lib/content/page-status";
 import { seriousAxeFindings } from "./axe";
 import { expect, test } from "./fixtures";
@@ -75,7 +76,10 @@ test.describe("production, before the academy's content arrives", () => {
     await expect(footer.getByRole("navigation", { name: "Footer" }).getByRole("link")).toHaveText(linkedLabels(FOOTER_LINKS));
     await expect(footer.getByRole("heading", { name: "Say hello" })).toHaveCount(0);
     await expect(footer.getByRole("heading", { name: "Follow along" })).toHaveCount(0);
-    await expect(footer.getByRole("link", { name: "Book a free demo" })).toHaveAttribute("href", "/contact");
+    // Privacy and terms are drafts: no link to a page that answers 404 (D32).
+    await expect(footer.getByRole("navigation", { name: "Legal" })).toHaveCount(0);
+    await expect(footer.locator('a[href="/privacy"], a[href="/terms"]')).toHaveCount(0);
+    await expect(footer.getByRole("link", { name: "Book a free demo" })).toHaveAttribute("href", DEMO_CTA.href);
     await footer.scrollIntoViewIfNeeded();
     await footer.screenshot({ path: shot("footer", testInfo.project.name), style: "header { visibility: hidden !important; }" });
   });
@@ -114,6 +118,11 @@ test.describe("production, before the academy's content arrives", () => {
         await expect(main.getByText(copy.intro)).toBeVisible();
       }
       await expectNoStandIns(page);
+      // The FAQ is a stub while no answer is signed off: no question, no group, and no structured data (D31).
+      if (key === "faq") {
+        await expect(page.locator("details")).toHaveCount(0);
+        await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+      }
       expect(await seriousAxeFindings(page)).toEqual([]);
       // Headings below the first screen rise as they are scrolled to, so a full-page picture would leave
       // them out: the review's render is taken with reduced motion, as screens.spec.ts does for both.
@@ -131,13 +140,18 @@ test.describe("production, before the academy's content arrives", () => {
     about: { path: "/about", headings: ["Online, twice a week"], absent: [".week", "#latha", "#approach", ".about-portrait"] },
     programs: {
       path: "/programs",
-      headings: ["One level at a time, to the stars", "The same way at every level"],
+      headings: ["From Starters to the stars", "The same way at every level"],
       absent: [".program-facts", ".program-skills", ".program-row [data-placeholder-badge]"],
     },
     competitions: {
       path: "/competitions",
       headings: ["From registration to exam day", "Senior and Junior"],
       absent: [".cat", ".ledger", "#winners", "#next"],
+    },
+    contact: {
+      path: "/contact",
+      headings: ["Book a free demo", "Already a student?"],
+      absent: ["#channels", "[data-channel]", '[data-demo-slot="whatsapp"]', "[data-placeholder-badge]"],
     },
   } as const;
 
@@ -162,6 +176,44 @@ test.describe("production, before the academy's content arrives", () => {
     await expect(page.locator(".program-row [data-answer]")).toHaveCount(8);
     await expect(page.getByRole("navigation", { name: "Jump to a level" }).getByRole("link")).toHaveCount(8);
   });
+
+  test("/contact is honest with no channel to offer: booking is not open yet, no way to message, and a way in for students", async ({ page, isMobile }) => {
+    await page.goto("/contact");
+    await waitForReady(page);
+    const slot = page.locator("#book-demo");
+
+    await expect(slot).toHaveAttribute("data-demo-slot", "fallback");
+    await expect(slot).toContainText(CONTACT_DEMO_SLOT.fallback);
+    await expect(slot.getByRole("link")).toHaveCount(0);
+    await expect(page.locator(DIRECT_CHANNELS)).toHaveCount(0);
+    await expect(page.locator("#students").getByRole("link", { name: "Login" })).toBeVisible();
+    // The footer's own demo strip would point at this page's slot: it steps aside here.
+    await expect(page.locator("[data-footer-cta]")).toBeHidden();
+    // The slot is as tall as in the gate's build: nothing moves when its content does.
+    const root = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    expect((await page.locator(".demo-slot").boundingBox())!.height).toBeGreaterThanOrEqual((isMobile ? 30 : 26) * root - 1);
+    expect(await seriousAxeFindings(page)).toEqual([]);
+  });
+
+  for (const key of LEGAL_PAGE_KEYS) {
+    const { path } = PAGES[key];
+
+    test(`${path} answers 404 until the academy approves it: not linked, not in the sitemap, not indexed, with no draft text`, async ({ page, request }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(404);
+      await waitForReady(page);
+
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oops! We can't find that page.");
+      // The page's own metadata says "noindex, follow" and Next adds "noindex" to a 404: every robots tag says noindex.
+      await expect(page.locator('head meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+      await expect(page.locator('head meta[name="robots"]:not([content*="noindex"])')).toHaveCount(0);
+      await expect(page.locator("main [role='note'], main [data-legal-draft]")).toHaveCount(0);
+      expect(await page.locator("body").innerText()).not.toMatch(/Draft, under review|PLACEHOLDER|DPDP|verifiable parental consent/);
+      expect(await page.content()).not.toMatch(/Draft, under review|PLACEHOLDER/);
+      const sitemap = await (await request.get("/sitemap.xml")).text();
+      expect(sitemap).not.toContain(path);
+    });
+  }
 
   test("the 404 offers only real pages, and no WhatsApp link", async ({ page }) => {
     const response = await page.goto("/no-such-page");

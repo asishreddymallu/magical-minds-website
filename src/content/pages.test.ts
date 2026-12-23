@@ -2,9 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { documentTitle } from "@/lib/seo/metadata";
+import { FAQ_GROUPS } from "./faq";
 import { OG_FOLDER, OG_MAX_BYTES, OG_SIZE, ogImageUrl } from "@/lib/seo/og-card";
-import { INNER_PAGE_KEYS, PAGES, type PageKey } from "./pages";
-import { FOOTER_LINKS, NAV_LINKS, SITE_NAME } from "./site";
+import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES, type PageKey } from "./pages";
+import { FOOTER_LINKS, LEGAL_LINKS, NAV_LINKS, SITE_NAME } from "./site";
 
 const KEYS = Object.keys(PAGES) as PageKey[];
 const PATHS = KEYS.map((key) => PAGES[key].path);
@@ -18,14 +19,19 @@ const DESCRIPTION_MAX = 160;
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 describe("the page registry", () => {
-  it("has a page for every nav and footer link, and every page is in the footer", () => {
-    for (const { href } of [...NAV_LINKS, ...FOOTER_LINKS]) expect(PATHS, href).toContain(href);
-    expect(FOOTER_LINKS.map(({ href }) => href).sort()).toEqual([...PATHS].sort());
+  it("has a page for every nav, footer and legal link, and every page is linked from the footer", () => {
+    for (const { href } of [...NAV_LINKS, ...FOOTER_LINKS, ...LEGAL_LINKS]) expect(PATHS, href).toContain(href);
+    expect([...FOOTER_LINKS, ...LEGAL_LINKS].map(({ href }) => href).sort()).toEqual([...PATHS].sort());
   });
 
-  it("gives each page its own path, and lists every page but home as an inner page", () => {
+  it("gives each page its own path, and lists every page but home as an inner page or a legal page", () => {
     expect(new Set(PATHS).size).toBe(PATHS.length);
-    expect([...INNER_PAGE_KEYS].sort()).toEqual(KEYS.filter((key) => key !== "home").sort());
+    expect([...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS].sort()).toEqual(KEYS.filter((key) => key !== "home").sort());
+  });
+
+  it("keeps the legal pages apart from the inner pages: they answer 404 where an inner page shows a stub (D32)", () => {
+    expect(LEGAL_PAGE_KEYS.map((key) => PAGES[key].path)).toEqual(LEGAL_LINKS.map(({ href }) => href));
+    for (const key of LEGAL_PAGE_KEYS) expect(INNER_PAGE_KEYS as readonly string[]).not.toContain(key);
   });
 
   it.each(KEYS)("%s has a title a search result shows whole, and a description of a useful length", (key) => {
@@ -39,6 +45,14 @@ describe("the page registry", () => {
   it.each(KEYS)("%s has stub words if nothing on it may be confirmed yet (D24)", (key) => {
     const page: { content: { confirmed: boolean }; stubIntro?: string } = PAGES[key];
     if (!page.content.confirmed) expect(page.stubIntro).toBeTruthy();
+  });
+
+  it("puts every FAQ answer behind the gate on its own, and the reply hours with the contact channels (D31)", () => {
+    const questions = FAQ_GROUPS.flatMap(({ questions: group }) => group);
+
+    expect(PAGES.faq.content.sections).toHaveLength(questions.length);
+    expect(PAGES.faq.content.sections.map(({ published }) => published)).toEqual(questions.map(({ published }) => published));
+    expect(PAGES.contact.content.sections).toHaveLength(2);
   });
 });
 

@@ -1488,12 +1488,13 @@
 
 /*
  * The footer's "Ready to see the magic?" strip asks for a demo. A page that ends with a demo call of
- * its own (the home page's JourneyEnd, marked data-ends-with-demo) would show the two back to back,
- * so there the footer leaves it out. Every other page keeps it. In the utilities layer, so it outranks
+ * its own (the home page's JourneyEnd, marked data-ends-with-demo; the contact page's booking slot,
+ * data-demo-slot) would show the two back to back or point at itself, so there the footer leaves it out.
+ * Every other page keeps it. In the utilities layer, so it outranks
  * the strip's own `flex` class.
  */
 @layer utilities {
-  main:has([data-ends-with-demo]) ~ footer [data-footer-cta] {
+  main:has([data-ends-with-demo], [data-demo-slot]) ~ footer [data-footer-cta] {
     display: none;
   }
 }

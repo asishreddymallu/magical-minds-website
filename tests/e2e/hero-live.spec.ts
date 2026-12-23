@@ -300,7 +300,7 @@ test.describe("console", () => {
     await page.waitForTimeout(isMobile ? 5000 : 1000);
 
     await page.getByRole("region", { name: "Maths feels like magic." }).getByRole("link", { name: "Book a free demo" }).click();
-    await expect(page).toHaveURL(/\/contact$/);
+    await expect(page).toHaveURL(/\/contact#book-demo$/);
     await waitForReady(page);
 
     expect(problems).toEqual([]);

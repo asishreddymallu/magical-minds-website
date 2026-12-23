@@ -28,11 +28,26 @@ export const NAV_LINKS = [
 /** The footer lists every route, including the FAQ that the navbar leaves out. */
 export const FOOTER_LINKS = [...NAV_LINKS, { label: "FAQ", href: "/faq" }] as const satisfies readonly NavLink[];
 
-/** The demo call to action. On phones the floating bar (FloatingActions) carries it on every page. */
-export const DEMO_CTA = { label: "Book a free demo", href: "/contact" } as const;
+/**
+ * Privacy and terms (docs/PLAN.md, Phase 7, D32): linked from the footer's last line once the academy has
+ * approved them. Until then production answers 404 for both and leaves the links out.
+ */
+export const LEGAL_LINKS = [
+  { label: "Privacy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
+] as const satisfies readonly NavLink[];
+
+/**
+ * The demo call to action, to the booking slot on the contact page (`id="book-demo"`, docs/PLAN.md,
+ * Phase 7c). On phones the floating bar (FloatingActions) carries it on every page.
+ */
+export const DEMO_CTA = { label: "Book a free demo", href: "/contact#book-demo" } as const;
 
 /** Pre-filled in the WhatsApp chat box when a parent taps a WhatsApp link. */
 export const WHATSAPP_MESSAGE = "Hi! I'd like to know about abacus classes for my child.";
+
+/** Pre-filled when the tap is the contact page's "book a free demo" link. */
+export const DEMO_WHATSAPP_MESSAGE = "Hi! I'd like to book a free demo class for my child.";
 
 /** A way to reach the academy: what a visitor reads, and the link it opens. */
 export interface ContactLink {

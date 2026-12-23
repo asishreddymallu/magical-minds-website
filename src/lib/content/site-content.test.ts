@@ -38,7 +38,10 @@ describe("site content gates, in production (no placeholders)", () => {
 
     expect(PAGE_STATUS.gallery).toBe("stub");
     expect(PAGE_STATUS.faq).toBe("stub");
-    expect(PAGE_STATUS.contact).not.toBe("stub");
+    expect(PAGE_STATUS.contact).toBe("partial");
+    // Privacy and terms are drafts until the academy approves them (D32): stubs, which production answers with a 404.
+    expect(PAGE_STATUS.privacy).toBe("stub");
+    expect(PAGE_STATUS.terms).toBe("stub");
     // About, Programs and Competitions state confirmed facts, with gated sections still waiting: indexed and linked, but not yet full.
     expect(PAGE_STATUS.about).toBe("partial");
     expect(PAGE_STATUS.programs).toBe("partial");
@@ -50,6 +53,18 @@ describe("site content gates, in production (no placeholders)", () => {
 
     expect(NAV.map((link) => link.href)).toEqual(["/", "/about", "/programs", "/competitions", "/contact"]);
     expect(FOOTER_NAV.map((link) => link.href)).not.toContain("/faq");
+  });
+
+  it("links neither legal page from the footer's last line until the academy approves them (D32)", async () => {
+    const { LEGAL_NAV } = await load(false);
+
+    expect(LEGAL_NAV).toEqual([]);
+  });
+
+  it("has no WhatsApp link to book a demo with (D25)", async () => {
+    const { DEMO_WHATSAPP_URL } = await load(false);
+
+    expect(DEMO_WHATSAPP_URL).toBeUndefined();
   });
 
   it("shows no stand-in contact channel (D25)", async () => {
@@ -83,5 +98,13 @@ describe("site content gates, in a build that shows placeholders", () => {
     expect(FOOTER_NAV.map((link) => link.href)).toContain("/faq");
     expect(PUBLIC_CONTACT.whatsappUrl).toMatch(/^https:\/\/wa\.me\//);
     expect(showsStub("gallery")).toBe(false);
+  });
+
+  it("links the legal pages, and the demo link carries its own message", async () => {
+    const { LEGAL_NAV, DEMO_WHATSAPP_URL, PUBLIC_CONTACT } = await load(true);
+
+    expect(LEGAL_NAV.map((link) => link.href)).toEqual(["/privacy", "/terms"]);
+    expect(DEMO_WHATSAPP_URL).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
+    expect(DEMO_WHATSAPP_URL).not.toBe(PUBLIC_CONTACT.whatsappUrl);
   });
 });

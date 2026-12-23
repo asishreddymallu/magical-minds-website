@@ -238,7 +238,7 @@ test.describe("hero layout", () => {
   test("sends 'Book a free demo' to the contact page and 'See the journey' down to #journey", async ({ page }) => {
     await page.goto("/");
     await waitForReady(page);
-    await expect(hero(page).getByRole("link", PRIMARY_CTA)).toHaveAttribute("href", "/contact");
+    await expect(hero(page).getByRole("link", PRIMARY_CTA)).toHaveAttribute("href", "/contact#book-demo");
 
     await hero(page).getByRole("link", SECONDARY_CTA).click();
     await expect(page.getByRole("heading", { name: "From the ground to the stars" })).toBeInViewport();

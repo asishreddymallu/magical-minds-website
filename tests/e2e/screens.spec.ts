@@ -15,6 +15,8 @@ const ROUTES = [
   { name: "gallery", path: "/gallery" },
   { name: "faq", path: "/faq" },
   { name: "contact", path: "/contact" },
+  { name: "privacy", path: "/privacy" },
+  { name: "terms", path: "/terms" },
   { name: "404", path: "/this-page-does-not-exist" },
 ] as const;
 const MOTION_SETTINGS = ["reduce", "no-preference"] as const;

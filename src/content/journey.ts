@@ -47,5 +47,5 @@ export const JOURNEY_END = {
   headingStart: "Your child's journey",
   headingMarked: "starts here",
   body: "Book a free demo class. We will find the right starting level for your child.",
-  primaryCta: { label: "Book a free demo", href: "/contact" },
+  primaryCta: { label: "Book a free demo", href: "/contact#book-demo" },
 } as const;

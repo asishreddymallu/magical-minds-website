@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { FLASH_GAME } from "../../src/content/flash-game";
 import { WHY_ABACUS } from "../../src/content/home";
-import { INNER_PAGE_KEYS, PAGES } from "../../src/content/pages";
+import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES } from "../../src/content/pages";
 import { DEMO_CTA } from "../../src/content/site";
 import { TESTIMONIAL_CONTROLS } from "../../src/content/testimonial-controls";
 import { FLASH_LEVELS } from "../../src/lib/flash/rounds";
@@ -37,10 +37,10 @@ const WHATSAPP_MESSAGE = "Hi! I'd like to know about abacus classes for my child
 /** DESIGN.md §8: menu tap targets are 52px on phones. */
 const MENU_TAP_TARGET_PX = 52;
 const FOOTER_TAP_TARGET_PX = 44;
-/** Each page and its H1: the home page's, then every inner page's from the page registry. */
+/** Each page and its H1: the home page's, then every inner page's and the legal pages' from the page registry. */
 const ROUTE_HEADINGS: readonly (readonly [string, string | RegExp])[] = [
   ["/", /Maths feels like magic/],
-  ...INNER_PAGE_KEYS.map((key) => [PAGES[key].path, PAGES[key].headline] as const),
+  ...[...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS].map((key) => [PAGES[key].path, PAGES[key].headline] as const),
 ];
 const NAV_LABELS = ["Home", "About", "Programs", "Competitions", "Gallery", "Contact"];
 /** The desktop navbar starts at 1024px (Tailwind `lg`); the roomy layout, with the tagline, at 1280px (`xl`). */
@@ -599,8 +599,9 @@ test.describe("floating actions (WhatsApp, and on phones the demo pill)", () => 
     await expect(page.getByRole("contentinfo").getByRole("link", { name: /WhatsApp/ })).toBeVisible();
   });
 
-  // Every page, the inner ones included (docs/PLAN.md, Phase 7).
-  for (const path of ["/", ...INNER_PAGE_KEYS.map((key) => PAGES[key].path)]) {
+  // Every page, the inner ones and the legal pages included (docs/PLAN.md, Phase 7): the legal pages have no call
+  // to action of their own, so the floating actions are there from the first paint.
+  for (const path of ["/", ...[...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS].map((key) => PAGES[key].path)]) {
     test(`never cover a call to action while scrolling ${path}`, async ({ page }) => {
       await page.goto(path);
       await waitForReady(page);
@@ -755,7 +756,7 @@ test.describe("footer", () => {
     const footer = page.getByRole("contentinfo");
     const demo = footer.getByRole("link", { name: "Book a free demo" });
 
-    await expect(demo).toHaveAttribute("href", "/contact");
+    await expect(demo).toHaveAttribute("href", DEMO_CTA.href);
     await expect(demo).toHaveCSS("background-color", "rgb(255, 210, 63)");
     await expect(demo).toHaveCSS("color", "rgb(7, 11, 61)");
     const demoBox = await boxOf(demo);

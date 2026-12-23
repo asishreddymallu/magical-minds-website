@@ -405,7 +405,15 @@ test.describe("the footer's demo strip", () => {
     await expect(page.locator(FOOTER_CTA)).toBeHidden();
   });
 
-  for (const path of ["/about", "/programs", "/competitions", "/gallery", "/faq", "/contact"]) {
+  test("is left out on /contact, where the booking slot is the demo call", async ({ page }) => {
+    await page.goto("/contact");
+    await waitForReady(page);
+    await expect(page.locator("#book-demo")).toBeVisible();
+    await expect(page.locator(FOOTER_CTA)).toBeAttached();
+    await expect(page.locator(FOOTER_CTA)).toBeHidden();
+  });
+
+  for (const path of ["/about", "/programs", "/competitions", "/gallery", "/faq"]) {
     test(`stays on ${path}`, async ({ page }) => {
       await page.goto(path);
       await waitForReady(page);

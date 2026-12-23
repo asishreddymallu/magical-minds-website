@@ -36,7 +36,7 @@ export const PROGRAMS_LEVELS_SECTION = {
   id: "levels",
   eyebrow: "The eight levels",
   /** The heading in two parts: the second is drawn over with the gold marker. */
-  headingStart: "One level at a time,",
+  headingStart: "From Starters",
   headingMarked: "to the stars",
   /** The jump links' name, for screen readers. */
   indexLabel: "Jump to a level",

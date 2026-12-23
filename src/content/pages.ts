@@ -12,6 +12,9 @@
 import type { PageContent } from "@/lib/content/page-status";
 import { APPROACH, SCHEDULE, STORY, storyEntries } from "./about";
 import { CATEGORY_AGES, NEXT_COMPETITION, NEXT_COMPETITION_ENTRIES, WINNERS } from "./competitions";
+import { REPLY_HOURS } from "./contact";
+import { FAQ_GROUPS } from "./faq";
+import { PRIVACY, TERMS } from "./legal";
 import { PROGRAMS } from "./programs";
 import { CONTACT_DETAILS } from "./site";
 import { GALLERY } from "./gallery";
@@ -39,7 +42,11 @@ export interface PageCopy {
 /** A gated section, from a content file's flag and its entries. */
 const gated = (published: boolean, entries: PageContent["sections"][number]["entries"]) => ({ published, entries });
 
-const CONTACT_ENTRIES = [CONTACT_DETAILS.phone, CONTACT_DETAILS.email, CONTACT_DETAILS.whatsapp, ...CONTACT_DETAILS.socials];
+/** Every channel the contact page can list, in the order it lists them: its status and its badge are read from this one list. */
+export const CONTACT_ENTRIES = [CONTACT_DETAILS.phone, CONTACT_DETAILS.email, CONTACT_DETAILS.whatsapp, ...CONTACT_DETAILS.socials];
+
+/** Each FAQ answer is a gated section of its own (D31): one can be published before the rest. */
+const FAQ_SECTIONS = FAQ_GROUPS.flatMap(({ questions }) => questions).map((question) => gated(question.published, [question]));
 
 export const PAGES = {
   home: {
@@ -74,7 +81,7 @@ export const PAGES = {
     eyebrow: "Programs",
     headline: "Eight levels, from Starters to Stars",
     intro:
-      "Your child moves up one level at a time: Starters, Movers, Riders, Racers, Flyers, Endeavours, Achievers and Stars. Classes are online, twice a week.",
+      "The eight levels are Starters, Movers, Riders, Racers, Flyers, Endeavours, Achievers and Stars. Classes are online, twice a week.",
     content: { confirmed: true, sections: [gated(PROGRAMS.published, PROGRAMS.levels)] },
   },
   competitions: {
@@ -116,7 +123,7 @@ export const PAGES = {
     headline: "Questions parents ask",
     intro: "The questions parents ask us most, about the classes, the levels, competitions and joining.",
     stubIntro: "Answers to the questions parents ask most are on their way. Until then, book a free demo and bring your questions to the class.",
-    content: { confirmed: false, sections: [] },
+    content: { confirmed: false, sections: FAQ_SECTIONS },
   },
   contact: {
     path: "/contact",
@@ -126,7 +133,30 @@ export const PAGES = {
     eyebrow: "Contact",
     headline: "Say hello",
     intro: "Book a free demo class, or ask us anything about the classes.",
-    content: { confirmed: true, sections: [gated(CONTACT_DETAILS.published, CONTACT_ENTRIES)] },
+    content: { confirmed: true, sections: [gated(CONTACT_DETAILS.published, CONTACT_ENTRIES), gated(REPLY_HOURS.published, [REPLY_HOURS])] },
+  },
+  privacy: {
+    path: "/privacy",
+    title: "Privacy",
+    description:
+      "What Magical Minds Abacus Academy asks for when you book a free demo class, why, who sees it, and how to have it deleted. A plain-language draft.",
+    eyebrow: "Privacy",
+    headline: "How we look after your details",
+    intro: "What we ask for when you book a free demo class, why we ask, who sees it and how to have it deleted.",
+    // Production answers 404 for the page until it is published (D32), so these words are never shown there.
+    stubIntro: "This page is being written.",
+    content: { confirmed: false, sections: [gated(PRIVACY.published, PRIVACY.sections)] },
+  },
+  terms: {
+    path: "/terms",
+    title: "Terms",
+    description:
+      "The terms for using the Magical Minds Abacus Academy site and joining its online abacus classes and competitions. A plain-language draft.",
+    eyebrow: "Terms",
+    headline: "Using this site and our classes",
+    intro: "Plain words on how the site, the classes and the competitions work.",
+    stubIntro: "This page is being written.",
+    content: { confirmed: false, sections: [gated(TERMS.published, TERMS.sections)] },
   },
 } as const satisfies Record<string, PageCopy>;
 
@@ -134,3 +164,9 @@ export type PageKey = keyof typeof PAGES;
 
 /** The inner pages, in the order the footer lists them. */
 export const INNER_PAGE_KEYS = ["about", "programs", "competitions", "gallery", "faq", "contact"] as const satisfies readonly PageKey[];
+
+/**
+ * The legal pages (D32), listed in the footer's last line once published. Until then production answers
+ * 404 for them, where an inner page shows a stub.
+ */
+export const LEGAL_PAGE_KEYS = ["privacy", "terms"] as const satisfies readonly PageKey[];

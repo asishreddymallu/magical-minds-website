@@ -13,7 +13,7 @@
 | 4 | Home hero and 3D abacus | done |
 | 5 | The Journey | done (5a–5d) |
 | 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
-| 7 | Inner pages | in progress: planned 2026-12-22; 7a 231488c; 7b built 2026-12-23, not committed |
+| 7 | Inner pages | in progress: planned 2026-12-22; 7a 231488c; 7b 365dd84; 7c built 2026-12-23, not committed |
 | 8 | Book-a-demo form | pending |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
@@ -1728,7 +1728,7 @@ These continue the numbering after Phase 6's D13–D22.
 | JS before `load`, each inner page (375px, returning visit) | Measured in 7a after D23; the cap is that figure + 0.5 KB (expected about 210 KB, at least 40 KB under home). No page-level client component except the gallery's loader island (≤ 0.8 KB) |
 | Home JS before `load` | ≤ 262.6 KB (D16), after D23 |
 | Lightbox chunk | ≤ 6 KB gz (JS and CSS), after `load` only, never with JS off |
-| Documents, gz | About, Competitions, FAQ, Contact, Gallery and the legal pages ≤ 15 KB each; Programs ≤ 30 KB (measured in 7b) |
+| Documents, gz | About, Competitions, Contact, Gallery and the legal pages ≤ 15 KB each; the FAQ ≤ 18 KB (raised from 15 KB after 7c: the academy's real answers will be longer than the drafts); Programs ≤ 30 KB (measured in 7b) |
 | CSS | The `(pages)` stylesheet ≤ 3 KB gz, and nothing added to home |
 | Images | Thumbnails at the existing caps; `xl` per D30; no photo is the LCP element; nothing larger than a thumbnail loads before the lightbox opens |
 | Open Graph images | PNG ≤ 300 KB each |
@@ -1996,6 +1996,110 @@ Not changed, on purpose:
 - *Programs* (`content/programs.ts`): `PROGRAMS`, each level's ages, time at the level and 3–5 skills.
 - *Competitions* (`content/competitions.ts`): `CATEGORY_AGES` (the cut-offs), `WINNERS` (with consent), `NEXT_COMPETITION` (an event).
 
+### 7c as built (2026-12-23)
+
+FAQ, Contact, Privacy and Terms: the booking slot Phase 8 fills, the channels each behind its own gate, and the FAQ and the legal drafts waiting for the academy's sign-off. Not committed. What's built:
+- **Content** (`content/faq.ts`, `contact.ts`, `legal.ts`, each with a test):
+  - *`faq.ts`:* 14 questions in the five groups (classes, levels, competitions, joining, online set-up), each with an id for its link. Nine answers are drafted from the confirmed facts only (how classes run, who teaches, the eight levels, the competitions, the free demo, Login, no travel); five are *needs-facts* entries whose answer starts "PLACEHOLDER." and says what is wanted (a missed class, how a child moves up a level, how parents hear about progress, the fees, the device). None is published, not even the nine: the file's header says to send each answer to the academy and set `published: true` and drop `placeholder` once it agrees (D31). The fees question stays unpublished until the academy decides what to say (D33). The "Still wondering?" copy is here too.
+  - *`contact.ts`:* the booking slot's words ("Book a free demo", "Message us on WhatsApp to book a free demo", and two honest fallback lines), the channels' and the students' sections, and the reply hours (a stand-in, gated).
+  - *`legal.ts`:* the privacy draft (who we are, what the form will collect: a parent's name, phone number and the child's age; why; who sees it; how long it is kept; the children's paragraph, which flags India's DPDP Act, 2023 and verifiable parental consent "FOR REVIEW"; how to ask for deletion; cookies; changes) and the terms draft (using the site, classes, competitions, photos, the portal, the law that applies). Both unpublished and `draft`, every open line starting "PLACEHOLDER.".
+  - `tests/unit/confirmed-copy.test.ts` now covers the new copy: the FAQ drafts and the slot and contact words go through the deny-list, and the stand-in lists are shared (`tests/unit/helpers/unconfirmed.ts`).
+- **Library:** `lib/content/faq.ts` (`shownFaq`: the groups with each question's mode, hidden questions and empty groups dropped; `publishedQuestions`), `lib/seo/faq-json-ld.ts` (`faqJsonLd`: undefined when nothing is published, else the `FAQPage` JSON with every `<` written `\u003c`), `hasAnyChannel` in `contact-gate.ts`, `LEGAL_NAV` and `DEMO_WHATSAPP_URL` in `site-content.ts`. `src/lib` is still 100%.
+- **Shared pieces:** `PageSection` takes `ctaZone` and `MarkedHeading` an `end`; `InnerPage` takes `actions={null}` for a page that has no button under its intro (Contact and the legal pages); `pages/wrapping-button-css.ts` (`.button-wraps`) lets a button with a sentence for a label wrap and break a long word, so it stays inside its box at 320px and at 200% text; the footer's last line links to Privacy and Terms (`<nav aria-label="Legal">`), each only once published; the footer's "Ready to see the magic?" strip steps aside on `/contact`, where the slot is the call (`globals.css`, `[data-demo-slot]`, beside the home page's `[data-ends-with-demo]`). `DEMO_CTA` is `/contact#book-demo`, and so are the Journey's and the hero's calls (their copies in `home.ts` and `journey.ts` are literals: `journey.ts` imports nothing, the toggle bundles it, and tests pin them to `DEMO_CTA`).
+- **`/faq`:**
+  - *Intro* ("Questions parents ask"), then one section per group: a gold rule, the group's name in an h2 beside its questions from 768px, above them on a phone. Each question is a native `<details>` with the question's id on the `<details>`; the summary is the whole tap target (56px), with a navy plus on a gold disc that becomes a minus. A stand-in answer carries the badge. Then *"Still wondering?"* (the page's one marker, on "wondering" and the question mark): WhatsApp, in a new tab, only when the academy has published a number, and Contact.
+  - *JSON-LD:* one `FAQPage` script from the published questions, built from the strings the page shows; none when none is published. A link `/faq#how-many-levels` lands the question under the navbar, closed, outlined (`:target`).
+  - *No JS:* the same; `<details>` is the browser's.
+- **`/contact`:**
+  - *Intro* with no button, then the **booking slot** (`#book-demo`, a CTA zone): a navy panel on the ivory page reserved at a fixed height (`--demo-slot-min`: 30rem on a phone, 26rem from 768px, so the form of Phase 8 takes the room the line has: raise the variable if the form needs more). It holds "Message us on WhatsApp to book a free demo" when WhatsApp is published (`data-demo-slot="whatsapp"`); without a number it holds an honest line instead, "Booking is not open yet. Please check back soon.", or "...You can reach us in the other ways below." when another channel is published (`data-demo-slot="fallback"`). The page's one marker is on "free demo".
+  - *Ways to reach us:* a row per channel (WhatsApp, phone, email, the socials, the reply hours; `data-channel`), each gated on its own (D25); the section is left out when none is published. *"Already a student?"* with Login. No map: the classes are online.
+- **`/privacy` and `/terms`:** a narrow column, a visible "Draft, under review: not legal advice" note (`role="note"`, with the badge in a stand-in build), the sections each under an h2 with an id, no marker, no button. **Production answers 404 for each until it is published** (`notFound()`, a static 404 with `noindex`), and they are out of the sitemap and the footer. They are `LEGAL_PAGE_KEYS`, not inner pages: they have no stub, and `INNER_PAGE_KEYS` stays the six.
+- **Production, today:** `/faq` is a stub (D24: `noindex`, out of the sitemap and the nav; its intro, no questions, no script). `/contact` is `partial` and indexed: the intro, the slot with the fallback line, and Login. `/privacy` and `/terms` answer 404. No stand-in reaches the build: the scan found none.
+- **The launch scan** (`check-published-build.mjs`): proves `/contact` by `data-page="contact"` and `id="book-demo"`; a legal page is accepted only as the real page (its `data-page` and its first section's id, no stub marker, a 200 in the build's `.meta`) or as the not-found page (its words and a 404): anything else fails the build ("neither the privacy page nor the not-found page"). It also fails on `FOR REVIEW` (a note meant for the lawyer) and on a social's stand-in (a platform's home page as the profile). New: **`npm run check:launch`** (`--launch`) fails while `/contact` lists no published WhatsApp number, phone number or email (a social alone does not count), while `/privacy` or `/terms` is unpublished, and while a published legal page still carries its draft note. A plain `build:published` lists the open blockers and passes. On this tree `check:launch` fails on three: the contact channel, `/privacy` and `/terms`.
+- **Tests added:**
+  - *Unit:* `faq`, `contact` and `legal` content; `lib/content/faq`; `lib/seo/faq-json-ld` (the `</script>` case); `hasAnyChannel`, `LEGAL_NAV`, `DEMO_WHATSAPP_URL`, the statuses; `tests/unit/faq-contact-legal.test.tsx` (each component, and the whole pages with the env flag, the public env and the FAQ content mocked: gated, with a published answer, with WhatsApp and without); the scan's legal and launch cases. *Totals:* 132 files, 2,004 tests, `src/lib` 100% (1,118 statements, 580 branches).
+  - *Playwright, `inner-sections.spec.ts`:* the FAQ (five h2s, `<details>` closed, by click and by keyboard, 44px targets, the link landing and its CLS, the badge and no script, "Still wondering?", axe with every answer open, 320px and 200% text, no JS); Contact (the slot's words and link, the reserved height, the button inside the panel at 320px and 200% text, the channels, no map, the footer strip left out, `/contact#book-demo` landing under the navbar with no layout shift, a demo link from `/about`, axe); the legal pages (the note, the h2s in order, a line no wider than 75 characters, 320px and 200% text, axe, the footer's Legal links). Also in `pages`, `budgets`, `screens`, `layout` (legal pages in the heading and floating-actions sweeps), `journey` and `seo`.
+  - *`published-pages.spec.ts`:* `/faq` is a stub with no `<details>` and no script; `/contact` keeps the slot's fallback line and no channel; `/privacy` and `/terms` answer 404, `noindex`, with no draft text, out of the sitemap; the footer has no Legal nav.
+  - *Gate* (lint, typecheck, unit tests with coverage, `build:published`, `build:e2e`, Playwright with 4 workers), on the final tree: **1,252 passed, 253 skipped, 1 failed** (11.4 min). The one failure is `journey-screens.spec.ts` (the home page's end, 1024px): Chromium's "Unable to capture screenshot" protocol error under load, in a spec 7c does not touch; the spec passed alone, twice (28 passed, 5 skipped each). The run also wrote the review screenshots to `screenshots/phase-7c/`: each page at 375, 1024 and 1440, with and without reduced motion, placeholders on.
+  - *Published run:* `published-pages`, `home-sections` and `seo` with `E2E_CONTENT=published` against the final tree's `build:published` served on its own: 66 passed, 117 skipped (7b: 54). Its renders are `screenshots/phase-7c/production-*.png`.
+
+**Measures** (the final e2e build, 375px, returning visit, placeholder build, which shows every stand-in; `budgets.spec.ts`):
+
+| Item | 7b | 7c | Budget |
+|---|---|---|---|
+| **JS before `load`, home, gz** | 262.45 KB | **262.5 KB**, 13 scripts | ≤ 262.6 KB (D16): met |
+| **JS before `load`, each inner page, gz** | 202.72 KB | **202.7 KB**, 10 scripts, the same on every inner and legal page: no client component and no chunk added | ≤ 203.2 KB: met |
+| Documents, gz | About 14.3 KB; Competitions 14.0 KB | FAQ **14.9 KB** (91.0 KB raw); Contact **13.3 KB** (77.4 KB raw); Privacy **13.9 KB**; Terms **12.8 KB** | ≤ 15 KB each, the FAQ ≤ 18 KB (raised from 15 KB after the first build, see below): met |
+| CSS before `load`, gz | 14,310 B | **14.0 KB**, one sheet on every page, none of the pages' own | No stylesheet of their own |
+| CLS | Under 0.01 | Under 0.01 on `/faq`, `/contact`, `/privacy` and `/terms` at all three widths, and on `/faq#how-many-levels` and `/contact#book-demo` (e2e); 0 in Lighthouse | < 0.01 |
+
+On the FAQ's document: an inline `<style>` and every answer are in the page twice (the HTML and the page data a client navigation reads), so each byte of CSS or copy counts double. The first build was 15,458 B against a 15,360 B limit; trimming the CSS (fewer rules, the icon as one box) brought it to 14.9 KB. The drafts are 55 to 85 characters and the academy's real answers will be longer, so the budget is now **18 KB** (a decision after 7c, in `budgets.spec.ts` and the table above): about 3 KB of room, which at two copies a byte is about 1.5 KB of new answer text. Past that, trim the FAQ's CSS first, then ask again. The badges (about 86 B) go once the answers are published.
+
+Lighthouse mobile (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU), `/contact` and `/faq`, on the placeholder build and on the production build, with the live site's robots rules (the measurement proxy of 7a):
+- **First and returning visit:** Performance 100, Accessibility 100 and Best practices 100 in every round, on both pages and both builds. LCP 0.904 to 0.934 s (0.905 to 0.914 s but for one round), TBT 0 to 27 ms, CLS 0.
+- **LCP element:** the intro paragraph, on both pages.
+- **SEO:** `/contact` 100 in every round. `/faq` 69, with only `is-crawlable` failing: the page is a stub, so it is `noindex` by design (D24), in production and in the placeholder build alike. It becomes `partial` and indexable when its first answer is published; that is not measured here.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| "Each question a native `<details>` with an id" | The id is on the `<details>`, and a link to it lands it under the navbar, closed and outlined | Built first with the id on the answer inside, so that a link would open the question. The browser opens it after the first paint and the groups below it move: CLS 0.03 to 0.04 at 1024 and 1440px, over the 0.01 budget. Landing closed has none. A script that opens it before the first paint was not tried: it would set an attribute React did not render, on a page the budget leaves little room |
+| `pages/faq/FaqGroup.tsx`, `pages/contact/DemoFormSlot.tsx` | `FaqGroups.tsx` and `StillWondering.tsx`; `DemoSlot.tsx`, `ContactChannels.tsx`, `StudentLogin.tsx`; `LegalDocument.tsx` exports `LegalText` | One component per section, as in 7b |
+| The legal pages among the inner pages | `LEGAL_PAGE_KEYS`, beside `INNER_PAGE_KEYS` | They have no stub and no nav link: production answers 404 (D32), so the stub machinery (D24) does not apply |
+| The footer's strip on every page | Left out on `/contact` | The slot is the call there, and the strip's link would point at the page itself |
+| A button under Contact's intro | None on `/contact` and the legal pages | The slot is the button; the legal pages are read, not browsed |
+| The plus and minus as two gold bars | A navy sign on a gold disc | Gold on ivory is 1.36:1, and the sign is the only cue that a row opens (WCAG 1.4.11); text in a pseudo-element is painted by a forced-colour theme |
+| A tint behind a linked question | The tint and a navy outline | The tint alone is 1.08:1 against ivory and vanishes in a forced-colour theme; an outline stays |
+
+**Found while testing, and fixed**
+- *The slot landed 192px down:* its `scroll-margin-top` (6rem) added to `html`'s `scroll-padding-top` (6rem). Dropped, and the legal sections' likewise (96px now).
+- *The FAQ's "Still wondering?" and the slot's button ran past the screen at 200% text:* the shared `Button` is one line with rem padding, wider than a phone's content box. `.button-wraps` (above).
+- *The legal pages failed axe on the floating buttons:* a page with no call at its top shows them from the first paint, and axe read their colours mid-fade. The helper waits for them to settle. Not a contrast fault.
+- *`/contact` and the footer's strip:* `journey.spec.ts` expected the strip on `/contact`; it now expects it left out there.
+- *A 404 carries two robots tags,* the page's own (`noindex, follow`) and Next's (`noindex`): the published spec asserts that every robots tag says `noindex`.
+- *The first gates:* 20 failures in `inner-sections` (above), then 4 (the FAQ document at 15,458 B and the footer strip on `/contact`, in three projects), then 1 (the screenshot above).
+- *Carried over, not new:* the shared intro's "Book a free demo" button runs past the screen at 200% text on every inner page (`/about` too). The FAQ's 200% test checks the page's own text for that reason, as the other pages' do (7b's "Found while testing").
+
+**Review notes** (a code review, a React and accessibility review and a security review of the finished 7c; no CRITICAL or HIGH in any)
+
+Fixed after the reviews:
+- *Drafts that claimed more than is confirmed* (LOW): "Your child moves up one level at a time" is now a needs-facts question ("How does my child move up a level?"); "What do students get when they register?" now says "...for a competition?", as the JSON-LD shows it without its group's name.
+- *The scan's proof for a legal page* (MEDIUM): `data-page` is on a stub too, and the not-found page's words are in every page's data, so a lost `notFound()` could have passed `check:launch`. It reads the body's section id, the stub marker and the build's recorded status now. *Also:* `FOR REVIEW` and the socials' stand-in URLs are markers, and a published legal page still marked a draft is a launch blocker (a decision: the draft note may ship, but not as the finished policy).
+- *The FAQ's plus icon and its link mark* (MEDIUM, both): above.
+- *The contact page's channel list was written twice* (`page.tsx` and `pages.ts`): `CONTACT_ENTRIES` is exported and used by both. *The legal pages were missing from `layout.spec`'s heading and floating-actions sweeps:* added.
+
+Not changed, on purpose:
+- *The deploy build does not run the scan* (MEDIUM): `build` is a plain `next build`, and Phase 10 links the project. Noted in Phase 10: `npm run build:published && npm run check:launch`.
+- *No security headers or CSP yet:* Phase 10, and before Phase 8's form goes into the slot.
+- *The privacy draft describes a form that does not exist yet* ("the form asks for three things"): correct for the Phase 8 it is written for, and it answers 404 until published; it must not be published before Phase 8 and the lawyer's review.
+- *The slot's height:* 26 to 30rem holds the line today; a form with three labelled inputs, Turnstile and a button will need more. Size `--demo-slot-min` from the real form in Phase 8, and check the fallback still looks intended in the taller panel.
+
+**Decisions after the first build (2026-12-23)**
+- *The draft note stays a blocker:* a published legal page that still carries "Draft, under review" fails `npm run check:launch`, as built.
+- *Programs says only what the academy has confirmed.* The intro is now "The eight levels are Starters, Movers, Riders, Racers, Flyers, Endeavours, Achievers and Stars. Classes are online, twice a week." (it said "Your child moves up one level at a time: ..."). The level index's heading is "From Starters to the stars", the marker still on "to the stars" (it was "One level at a time, to the stars"); it leaves out "Eight levels" because the page's h1 already says it. The page's description, eyebrow and headline are unchanged, so its link-preview card (fingerprinted from the eyebrow and headline) is the same and `capture:og` was not re-run; `pages.test.ts` confirms the cards still match. The academy has not said how a child moves between levels, so "How does my child move up a level?" stays a needs-facts FAQ question.
+- *The deny-list learned the claim:* "a claim about how a child moves between levels" (`one level at a time`, `level by level`, `one step at a time`, `move up`, `moves up`, `moving up`) in `tests/unit/helpers/unconfirmed.ts`. It runs over every word production shows on About, Programs, Competitions, Contact and the FAQ's stub, and over the FAQ's drafted answers; its self-test names the old intro and heading.
+- *The FAQ's document budget is 18 KB* (was 15 KB), in `budgets.spec.ts` and the budget table. Measured 14.9 KB, so about 3 KB of room: about 1.5 KB of new answer text, since each byte is in the page twice. The other pages stay at 15 KB (Programs 30 KB).
+
+Re-run after those changes:
+- *Lint, typecheck and unit:* clean; 132 files, 2,004 tests; `src/lib` still 100% (1,118 statements, 580 branches, 360 functions, 913 lines).
+- *`build:published` and its scan:* "Production build is clean: 95 files, 8 pages, hold no stand-in content."
+- *Published-mode specs* (`published-pages`, `seo`, `home-sections`, `E2E_CONTENT=published`): 66 passed, 117 skipped.
+- *`pages`, `seo`, `budgets`, `screens` and `inner-sections` on the placeholder build, 4 workers:* 330 passed, 69 skipped, 0 failed (on the second run, see below). The 7c screenshots were redrawn by `screens`. Documents, gz: FAQ 14.9 KB; Contact 13.3; Privacy 13.9; Terms 12.8; About 14.3; Competitions 14.0; Gallery 10.7; Programs 26.5 (26.6 before). JS before `load`: 202.7 KB on every inner and legal page; home 262.5 KB.
+- *One failure on the first run, not repeated:* the home page's "JS fetched before load" read 275.7 KB against 262.6 KB, in the first test of the run, against a freshly started server. The 13 KB over is the size of the two scripts that normally arrive after `load` (1.4 and 11.8 KB), so `load` most likely fired late under the cold start and the home sections' scripts were counted before it; that is the likely cause, not proven. Three runs of that test alone read 262.5 KB in 13 scripts, as at the last gate, and the whole set then passed. Home was not touched in this change. If it comes back in a full gate, look at it before raising the budget.
+
+**Left for later**
+- *Phase 8:* the form goes inside `.demo-slot`, in place of the link; `data-demo-slot` and the slot's CTA-zone mark stay.
+- *Phase 9:* the demo button at 200% text and 320px (above, and 7b).
+- *Phase 10:* `npm run check:launch` must pass; the deploy build runs the scan; `robots.txt` on the live host; the privacy and terms approved and the DPDP point reviewed; security headers and a CSP; the first-run check that `/faq` is indexed once an answer is published.
+- *With the academy:* sign-off on each FAQ answer and the facts for five (a missed class, moving up a level, progress, fees, the device); the channels and the reply hours; the legal facts (item 6 of "Content wanted").
+- *Until the academy gives a WhatsApp number or another channel,* every "Book a free demo" in production lands on a slot that says "Booking is not open yet", and `/contact`'s intro still invites a booking. This is the plan's launch blocker, and `check:launch` flags it.
+
+**Where the academy's content goes** ("Content wanted", items 4 to 6):
+- *FAQ* (`content/faq.ts`): per question, replace the draft or the "PLACEHOLDER." line, then set `published: true` and drop `placeholder`; the page, the JSON-LD and the scan follow.
+- *Contact* (`content/site.ts`, `CONTACT_DETAILS`; `content/contact.ts`, `REPLY_HOURS`): each channel's real value, then `published: true` and drop `placeholder`.
+- *Legal* (`content/legal.ts`): the facts in each "PLACEHOLDER." line, the "FOR REVIEW" notes cleared by the reviewer, then `published: true`; `draft: false` once the review is done.
+
 ## Phase 8: Book-a-demo form (Medium)
 
 **Confirm first:** the `demo_requests` table in the `abacus-portal` Supabase project (columns, RLS insert-only policy, which key the site uses; a service-role key must stay server-only).
@@ -2023,6 +2127,8 @@ Not changed, on purpose:
 **Steps:** link the project (needs the owner's Vercel account and go-ahead); env vars per environment (`NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL`, Turnstile keys, Supabase keys); enable Analytics; attach the domain; Lighthouse on the preview URL; promote.
 
 **Also:** add a CSP nonce or hash for the inline head scripts (first-visit loader flag, day/night toggle) so they still run once security headers are on (from the Phase 3 review). Use a hash, not a nonce: a nonce needs dynamic rendering (Next's CSP guide), which the static shells (`cacheComponents`) rule out. Today the only inline head script is `LOADER_HEAD_SCRIPT` in `src/components/loader/loader-script.ts`: allow it with `script-src 'sha256-…'` of that exact string, and recompute the hash whenever the string changes (a unit test that pins it would catch a forgotten update).
+
+**Also (from 7c): the deploy build must run the stand-in scan and the launch check.** The project's `build` script is a plain `next build`, so a deploy that runs it runs neither. Set the production build command to `npm run build:published && npm run check:launch` (or make `build` do it), and treat `check:launch` as the go-live gate: it fails while `/contact` lists no published WhatsApp number, phone number or email, while `/privacy` or `/terms` is unpublished (production answers 404 for them), and while a published legal page still carries its "Draft, under review" note. Also confirm `robots.txt` on the live host, the lawyer's review of the privacy draft (India's DPDP Act, 2023: verifiable parental consent for a child's details), and security headers and a CSP before Phase 8's form goes into `/contact#book-demo` (clickjacking, the form's origin).
 
 **Also:** make the Login e2e test work against a preview URL. It currently compares the link with the local env value, so when `E2E_BASE_URL` is set it should read a separate `E2E_EXPECTED_PORTAL_URL` instead (from the Phase 1 review). The production env check is already done in Phase 1.
 

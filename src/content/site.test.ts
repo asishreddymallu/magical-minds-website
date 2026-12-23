@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { CONTACT_DEMO_SLOT } from "./contact";
 import { HERO } from "./home";
 import { JOURNEY_END } from "./journey";
-import { CONTACT_DETAILS, DEMO_CTA, FOOTER_LINKS, NAV_LINKS, WHATSAPP_MESSAGE } from "./site";
+import { CONTACT_DETAILS, DEMO_CTA, DEMO_WHATSAPP_MESSAGE, FOOTER_LINKS, LEGAL_LINKS, NAV_LINKS, WHATSAPP_MESSAGE } from "./site";
 
 describe("site content", () => {
   it("lists the navbar links in the order DESIGN.md gives", () => {
@@ -27,9 +28,24 @@ describe("site content", () => {
   });
 
   it("sends the phone demo pill where the hero and the end of the Journey send theirs", () => {
-    expect(DEMO_CTA).toEqual({ label: "Book a free demo", href: "/contact" });
+    expect(DEMO_CTA).toEqual({ label: "Book a free demo", href: "/contact#book-demo" });
     expect(HERO.primaryCta).toEqual(DEMO_CTA);
     expect(JOURNEY_END.primaryCta).toEqual(DEMO_CTA);
+  });
+
+  it("lands every demo call on the booking slot of the contact page, whose id the page draws", () => {
+    expect(DEMO_CTA.href).toBe("/contact#book-demo");
+    expect(CONTACT_DEMO_SLOT.id).toBe(new URL(DEMO_CTA.href, "https://example.org").hash.slice(1));
+  });
+
+  it("lists privacy and terms apart from the quick links, for the footer's last line (D32)", () => {
+    expect(LEGAL_LINKS.map((link) => link.href)).toEqual(["/privacy", "/terms"]);
+    for (const { href } of LEGAL_LINKS) expect(FOOTER_LINKS.map((link) => link.href)).not.toContain(href);
+  });
+
+  it("pre-fills a message of its own for the demo link, never the general one", () => {
+    expect(DEMO_WHATSAPP_MESSAGE).toMatch(/free demo class/);
+    expect(DEMO_WHATSAPP_MESSAGE).not.toBe(WHATSAPP_MESSAGE);
   });
 
   it("uses the friendly pre-filled WhatsApp message", () => {

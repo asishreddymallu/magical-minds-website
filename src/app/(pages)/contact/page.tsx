@@ -1,15 +1,41 @@
 import type { Metadata } from "next";
-import { LoginButton } from "@/components/layout/LoginButton";
+import { ContactChannels } from "@/components/pages/contact/ContactChannels";
+import { DemoSlot } from "@/components/pages/contact/DemoSlot";
+import { StudentLogin } from "@/components/pages/contact/StudentLogin";
 import { InnerPage } from "@/components/pages/InnerPage";
-import { metadataFor } from "@/lib/content/site-content";
+import { REPLY_HOURS } from "@/content/contact";
+import { CONTACT_ENTRIES } from "@/content/pages";
+import { CONTACT_DETAILS } from "@/content/site";
+import { hasAnyChannel } from "@/lib/content/contact-gate";
+import { DEMO_WHATSAPP_URL, PUBLIC_CONTACT, metadataFor, modeOf } from "@/lib/content/site-content";
 import { publicEnv } from "@/lib/env/public-env";
 
 export const metadata: Metadata = metadataFor("contact");
 
 /**
- * The channels and the booking form's slot arrive in Phase 7c, the form in Phase 8 (docs/PLAN.md); until
- * then, the intro and Login for families who already study with the academy.
+ * Contact (docs/PLAN.md, Phase 7c): the booking slot first, where Phase 8's form will go, then the ways to reach
+ * the academy and a way in for students. Every channel is gated on its own (D25), and so are the reply hours.
+ * The slot holds a WhatsApp message to book a demo, or, without a published WhatsApp number, an honest line;
+ * a page with no direct channel at all is a launch blocker (`npm run check:launch`).
  */
 export default function ContactPage() {
-  return <InnerPage page="contact" actions={<LoginButton href={publicEnv.NEXT_PUBLIC_PORTAL_URL} />} />;
+  const anyChannel = hasAnyChannel(PUBLIC_CONTACT);
+  const hoursMode = modeOf(REPLY_HOURS.published, [REPLY_HOURS]);
+  return (
+    <InnerPage page="contact" actions={null}>
+      <DemoSlot
+        whatsappUrl={DEMO_WHATSAPP_URL}
+        otherChannels={anyChannel}
+        placeholder={modeOf(CONTACT_DETAILS.published, [CONTACT_DETAILS.whatsapp]) === "placeholder"}
+      />
+      {anyChannel ? (
+        <ContactChannels
+          contact={PUBLIC_CONTACT}
+          replyHours={hoursMode === "hidden" ? undefined : REPLY_HOURS}
+          placeholder={hoursMode === "placeholder" || modeOf(CONTACT_DETAILS.published, CONTACT_ENTRIES) === "placeholder"}
+        />
+      ) : null}
+      <StudentLogin portalUrl={publicEnv.NEXT_PUBLIC_PORTAL_URL} />
+    </InnerPage>
+  );
 }

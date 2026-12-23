@@ -25,6 +25,11 @@ export function gateContact(details: ContactDetails, message: string, showPlaceh
   };
 }
 
+/** Whether any channel at all is shown, the socials included. */
+export function hasAnyChannel(contact: PublicContact): boolean {
+  return hasDirectChannel(contact) || contact.socials.length > 0;
+}
+
 /** Whether any direct channel (phone, email or WhatsApp) is shown; the socials are not counted. */
 export function hasDirectChannel(contact: PublicContact): boolean {
   return contact.phone !== undefined || contact.email !== undefined || contact.whatsappUrl !== undefined;

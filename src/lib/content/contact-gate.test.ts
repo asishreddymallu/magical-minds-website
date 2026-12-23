@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ContactDetails } from "@/content/site";
-import { gateContact, hasDirectChannel } from "./contact-gate";
+import { gateContact, hasAnyChannel, hasDirectChannel } from "./contact-gate";
 
 const REAL = { label: "+91 98765 43210", href: "tel:+919876543210" };
 const STAND_IN = { label: "+91 00000 00000", href: "tel:+910000000000", placeholder: true } as const;
@@ -55,5 +55,13 @@ describe("hasDirectChannel", () => {
     expect(hasDirectChannel({ phone: REAL, socials: [] })).toBe(true);
     expect(hasDirectChannel({ email: REAL, socials: [] })).toBe(true);
     expect(hasDirectChannel({ whatsappUrl: "https://wa.me/1", socials: [] })).toBe(true);
+  });
+});
+
+describe("hasAnyChannel", () => {
+  it("counts the socials too: any channel at all is a channel to list", () => {
+    expect(hasAnyChannel({ socials: [] })).toBe(false);
+    expect(hasAnyChannel({ socials: details().socials })).toBe(true);
+    expect(hasAnyChannel({ phone: REAL, socials: [] })).toBe(true);
   });
 });

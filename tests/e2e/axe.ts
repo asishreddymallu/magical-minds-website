@@ -37,6 +37,9 @@ export interface AxeFinding {
  * call it once the page has settled.
  */
 export async function seriousAxeFindings(page: Page, selectors: readonly string[] = []): Promise<AxeFinding[]> {
+  // The floating actions fade in on a spring, and a page without a call to action at its top (the legal
+  // pages) shows them from the start: axe would read the colours of a half-faded button.
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-floating-actions]")].every((bar) => getComputedStyle(bar).opacity === "1"));
   await page.addScriptTag({ content: AXE_SOURCE });
   const violations = await page.evaluate(
     async ({ include, tags }) => {

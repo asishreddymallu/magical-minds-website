@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { INNER_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
+import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
 import { expect, test } from "./fixtures";
 import { scrollNearJourney } from "./journey-helpers";
 
@@ -62,14 +62,16 @@ const HOME_LIVE_BUDGET = 10 * KB;
  */
 const INNER_JS_BEFORE_LOAD_BUDGET = 203.2 * KB;
 
-/** An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its eight level rows, gets more from 7b. */
-const INNER_DOCUMENT_BUDGET: Record<(typeof INNER_PAGE_KEYS)[number], number> = {
+/** An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its eight level rows, gets more from 7b; the FAQ gets 18 KB, since the academy's real answers will be longer than the drafts' (7c). */
+const INNER_DOCUMENT_BUDGET: Record<(typeof INNER_PAGE_KEYS)[number] | (typeof LEGAL_PAGE_KEYS)[number], number> = {
   about: 15 * KB,
   programs: 30 * KB,
   competitions: 15 * KB,
   gallery: 15 * KB,
-  faq: 15 * KB,
+  faq: 18 * KB,
   contact: 15 * KB,
+  privacy: 15 * KB,
+  terms: 15 * KB,
 };
 
 /** The files one `import()` asks for go out together: the chunk is what was requested within this of its script. */
@@ -250,7 +252,7 @@ test.describe("home page byte budgets (375px, returning visit)", () => {
 test.describe("inner page byte budgets (375px, returning visit)", () => {
   test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
 
-  for (const key of INNER_PAGE_KEYS as readonly PageKey[]) {
+  for (const key of [...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS] as readonly PageKey[]) {
     const { path } = PAGES[key];
     const documentBudget = INNER_DOCUMENT_BUDGET[key as keyof typeof INNER_DOCUMENT_BUDGET];
 

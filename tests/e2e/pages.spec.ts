@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { INNER_PAGE_KEYS, PAGES } from "../../src/content/pages";
+import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES } from "../../src/content/pages";
 import { NAV_LINKS } from "../../src/content/site";
 import { seriousAxeFindings } from "./axe";
 import { expect, test } from "./fixtures";
@@ -12,6 +12,9 @@ import { CLS_LIMIT, layoutShifts, waitForReady } from "./helpers";
  */
 
 const PUBLISHED_ONLY = process.env.E2E_CONTENT === "published";
+
+/** The inner pages and the legal pages (privacy, terms), which this build draws and production answers 404 for until they are approved (D32). */
+const PAGE_KEYS = [...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS] as const;
 
 /** The page's opening words: the eyebrow, the H1 and the intro under it, drawn by the server; none moves in. */
 const INTRO_WORDS = "[data-page-intro] > p, [data-page-intro] > h1";
@@ -57,7 +60,7 @@ const introOverhangs = (page: Page) =>
 test.describe("inner pages", () => {
   test.skip(PUBLISHED_ONLY, "Against the gate's build (placeholders shown)");
 
-  for (const key of INNER_PAGE_KEYS) {
+  for (const key of PAGE_KEYS) {
     const copy = PAGES[key];
 
     test.describe(copy.path, () => {
@@ -111,7 +114,7 @@ test.describe("inner pages", () => {
   test.describe("without JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
-    for (const key of INNER_PAGE_KEYS) {
+    for (const key of PAGE_KEYS) {
       test(`${PAGES[key].path} reads the same`, async ({ page }) => {
         await page.goto(PAGES[key].path);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(PAGES[key].headline);

@@ -8,7 +8,7 @@ export const HERO = {
   heading: "Maths feels like magic.",
   /** At most two lines on a phone, so it never outgrows the H1 as the LCP element (docs/PLAN.md, D6). */
   subline: "Your child learns to count, add and think fast, one bead at a time.",
-  primaryCta: { label: "Book a free demo", href: "/contact" },
+  primaryCta: { label: "Book a free demo", href: "/contact#book-demo" },
   secondaryCta: { label: "See the journey", href: `#${JOURNEY_ID}` },
   /** The giant decorative words behind the abacus, one per line. */
   lettering: ["MAGICAL", "MINDS"],

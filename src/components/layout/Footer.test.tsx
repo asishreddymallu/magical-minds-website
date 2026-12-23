@@ -14,7 +14,7 @@ describe("Footer: the demo call to action", () => {
     render(<Footer />);
 
     const demo = screen.getByRole("link", { name: "Book a free demo" });
-    expect(demo.getAttribute("href")).toBe("/contact");
+    expect(demo.getAttribute("href")).toBe("/contact#book-demo");
   });
 
   it("is the primary button on navy: gold with navy text", () => {

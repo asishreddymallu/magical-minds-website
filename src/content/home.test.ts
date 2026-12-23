@@ -17,7 +17,7 @@ describe("home content", () => {
   });
 
   it("sends the primary CTA to the demo booking page and the secondary to the journey", () => {
-    expect(HERO.primaryCta).toEqual({ label: "Book a free demo", href: "/contact" });
+    expect(HERO.primaryCta).toEqual({ label: "Book a free demo", href: "/contact#book-demo" });
     expect(HERO.secondaryCta).toEqual({ label: "See the journey", href: `#${JOURNEY_ID}` });
   });
 

@@ -5,7 +5,7 @@ import { NewTabHint } from "@/components/ui/NewTabHint";
 import { Star } from "@/components/ui/Star";
 import { DEMO_CTA, SITE_BLURB, SITE_NAME } from "@/content/site";
 import { hasDirectChannel } from "@/lib/content/contact-gate";
-import { FOOTER_NAV, PUBLIC_CONTACT } from "@/lib/content/site-content";
+import { FOOTER_NAV, LEGAL_NAV, PUBLIC_CONTACT } from "@/lib/content/site-content";
 import { cx } from "@/lib/cx";
 import { Logo } from "./Logo";
 
@@ -47,7 +47,8 @@ const LG_COLUMNS: Record<number, string> = {
  * Navy-950 footer: a "Book a free demo" call to action (except on a page that ends with its own),
  * then the logo, a short line, quick links, contact and socials. It is a CTA zone, so the floating
  * WhatsApp button hides here (the footer has its own link). The links and channels are the ones this
- * build may show (docs/PLAN.md, Phase 7, D24 and D25): a column with nothing in it is left out.
+ * build may show (docs/PLAN.md, Phase 7, D24 and D25): a column with nothing in it is left out. Its last
+ * line links to the privacy and terms pages once the academy has approved them (D32).
  */
 export function Footer() {
   const { phone, email, whatsappUrl, socials } = PUBLIC_CONTACT;
@@ -145,7 +146,22 @@ export function Footer() {
           ) : null}
         </div>
 
-        <p className="mt-16 border-t border-white/10 pt-6 text-small text-navy-200">© {SITE_NAME}</p>
+        <div className="mt-16 flex flex-wrap items-center justify-between gap-x-8 gap-y-1 border-t border-white/10 pt-6 text-small text-navy-200">
+          <p>© {SITE_NAME}</p>
+          {LEGAL_NAV.length > 0 ? (
+            <nav aria-label="Legal">
+              <ul className="flex flex-wrap gap-x-6">
+                {LEGAL_NAV.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className={FOOTER_LINK_CLASSES}>
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
+        </div>
       </Container>
     </footer>
   );

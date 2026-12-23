@@ -4,6 +4,9 @@ import { COMPETITION_CATEGORIES, COMPETITION_PATH, COMPETITION_STOPS } from "@/c
 import { JOURNEY_END } from "@/content/journey";
 import { PAGES } from "@/content/pages";
 import { PROGRAMS_FORMAT, PROGRAMS_LEVELS_SECTION } from "@/content/programs";
+import { CONTACT_CHANNELS_SECTION, CONTACT_DEMO_SLOT, CONTACT_STUDENTS_SECTION } from "@/content/contact";
+import { FAQ_GROUPS, FAQ_STILL_WONDERING } from "@/content/faq";
+import { UNCONFIRMED } from "./helpers/unconfirmed";
 
 /**
  * The words that reach production on About, Programs and Competitions with nothing published (docs/PLAN.md,
@@ -23,23 +26,15 @@ const PRODUCTION_WORDS: Record<string, string> = {
   "class format": [PROGRAMS_FORMAT.eyebrow, PROGRAMS_FORMAT.heading, PROGRAMS_FORMAT.body, JOURNEY_END.body].join(" "),
   "how a competition goes": [COMPETITION_PATH.eyebrow, COMPETITION_PATH.headingStart, COMPETITION_PATH.headingMarked, ...COMPETITION_STOPS.flatMap((stop) => [stop.title, stop.text])].join(" "),
   "the categories": [COMPETITION_CATEGORIES.eyebrow, COMPETITION_CATEGORIES.heading, COMPETITION_CATEGORIES.body].join(" "),
+  "contact page": [PAGES.contact.description, PAGES.contact.headline, PAGES.contact.intro].join(" "),
+  "the booking slot": Object.values(CONTACT_DEMO_SLOT).join(" "),
+  "the channels' labels": Object.values(CONTACT_CHANNELS_SECTION).join(" "),
+  "the students' section": Object.values(CONTACT_STUDENTS_SECTION).join(" "),
+  "faq page": [PAGES.faq.description, PAGES.faq.headline, PAGES.faq.intro, PAGES.faq.stubIntro].join(" "),
+  "still wondering": [FAQ_STILL_WONDERING.eyebrow, FAQ_STILL_WONDERING.headingStart, FAQ_STILL_WONDERING.headingMarked, FAQ_STILL_WONDERING.withWhatsApp, FAQ_STILL_WONDERING.withoutWhatsApp].join(" "),
 };
 
-/** What an unconfirmed claim looks like in this academy's words. */
-const UNCONFIRMED: [string, RegExp][] = [
-  ["a number", /\d/],
-  ["'live' classes", /\blive\b/i],
-  ["small batches or groups", /\bsmall\b/i],
-  ["a universal claim about every student or child", /\bevery (student|child|learner|kid)\b/i],
-  ["a universal claim about every batch", /\b(every|all|each)( of)?( our| the)? batch(es)?\b/i],
-  ["a credential", /certif|qualif|trained|accredit/i],
-  ["experience or years", /experienc|\byears?\b/i],
-  ["a guarantee or a superlative", /guarantee|\bbest\b|\bleading\b|\btop\b|#1/i],
-  ["personal or one-to-one attention", /personal|one-on-one|one-to-one|individual/i],
-  ["a price", /\bfees?\b|\bprice|\bcost|₹|\brs\b/i],
-];
-
-describe("the confirmed words on About, Programs and Competitions", () => {
+describe("the confirmed words on About, Programs, Competitions, Contact and the FAQ", () => {
   it.each(Object.entries(PRODUCTION_WORDS))("%s claims nothing the academy has not confirmed", (_name, words) => {
     expect(words.length).toBeGreaterThan(0);
     for (const [what, pattern] of UNCONFIRMED) expect(words, what).not.toMatch(pattern);
@@ -54,6 +49,21 @@ describe("the confirmed words on About, Programs and Competitions", () => {
     expect(PRODUCTION_WORDS["how a competition goes"]).toMatch(/held offline/);
     expect(PRODUCTION_WORDS["the categories"]).toMatch(/Senior and Junior/);
     expect(PRODUCTION_WORDS["competitions page"]).toMatch(/across our batches/);
+  });
+
+  it("holds the FAQ's drafted answers to the same list before the academy signs them off (D31)", () => {
+    const drafts = FAQ_GROUPS.flatMap(({ questions }) => questions).filter((entry) => !entry.needsFacts);
+
+    expect(drafts.length).toBeGreaterThan(5);
+    for (const { id, question, answer } of drafts) {
+      for (const [what, pattern] of UNCONFIRMED) expect(`${question} ${answer}`, `${id}: ${what}`).not.toMatch(pattern);
+    }
+  });
+
+  it("keeps the booking slot's own words: WhatsApp when published, an honest line when not", () => {
+    expect(CONTACT_DEMO_SLOT.whatsAppLabel).toBe("Message us on WhatsApp to book a free demo");
+    expect(CONTACT_DEMO_SLOT.fallback).toMatch(/not open yet/);
+    expect(CONTACT_DEMO_SLOT.fallbackWithChannels).toMatch(/not open yet/);
   });
 
   it("the deny-list itself catches the claims it names", () => {
@@ -71,11 +81,15 @@ describe("the confirmed words on About, Programs and Competitions", () => {
       ["held across every batch", "a universal claim about every batch"],
       ["Students from all our batches", "a universal claim about every batch"],
       ["each batch competes", "a universal claim about every batch"],
+      ["Your child moves up one level at a time", "a claim about how a child moves between levels"],
+      ["One level at a time, to the stars", "a claim about how a child moves between levels"],
+      ["learning level by level", "a claim about how a child moves between levels"],
       ["certified teacher", "a credential"],
       ["ten years teaching", "experience or years"],
     ] as const) {
       expect(sample, what).toMatch(rule(what));
     }
     expect("numbered batches, across our batches").not.toMatch(rule("a universal claim about every batch"));
+    expect("Eight levels, from Starters to the stars").not.toMatch(rule("a claim about how a child moves between levels"));
   });
 });

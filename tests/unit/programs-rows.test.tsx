@@ -31,7 +31,7 @@ describe("LevelRows", () => {
     expect([...section.querySelectorAll(".program-row")].map((row) => row.id)).toEqual(LEVELS.map((level) => level.slug));
     expect(section.querySelectorAll("h2")).toHaveLength(1);
     expect(section.querySelectorAll(".marker")).toHaveLength(1);
-    expect(section.querySelector("h2")?.textContent).toBe("One level at a time, to the stars");
+    expect(section.querySelector("h2")?.textContent).toBe("From Starters to the stars");
     expect(section.querySelectorAll("h3")).toHaveLength(8);
   });
 

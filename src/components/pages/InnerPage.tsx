@@ -8,7 +8,7 @@ import { PageIntro } from "./PageIntro";
 
 interface InnerPageProps {
   page: PageKey;
-  /** The intro's actions; by default the demo call to action. */
+  /** The intro's actions; by default the demo call to action, and `null` for none (the contact page, whose booking slot is the call). */
   actions?: ReactNode;
   /** The page's sections, under the intro (Phase 7b–7d). */
   children?: ReactNode;
@@ -29,7 +29,7 @@ export function InnerPage({ page, actions, children }: InnerPageProps) {
         eyebrow={copy.eyebrow}
         headline={copy.headline}
         intro={stub && copy.stubIntro ? copy.stubIntro : copy.intro}
-        actions={stub ? demo : (actions ?? demo)}
+        actions={stub ? demo : actions === undefined ? demo : actions}
       />
       {stub ? null : children}
     </Main>

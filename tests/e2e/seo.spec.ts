@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { PAGES, type PageKey } from "../../src/content/pages";
+import { LEGAL_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
 import { SITE_NAME } from "../../src/content/site";
 import { isIndexable, pageStatus } from "../../src/lib/content/page-status";
 import { documentTitle, OG_LOCALE } from "../../src/lib/seo/metadata";
@@ -13,6 +13,8 @@ import { expect, test } from "./fixtures";
  */
 
 const KB = 1024;
+/** A production build answers 404 for the legal pages until the academy approves them (D32): published-pages.spec checks that. */
+const PUBLISHED_ONLY = process.env.E2E_CONTENT === "published";
 /** Link previews are drawn at 1200×630 (docs/PLAN.md, Phase 7). */
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
@@ -33,6 +35,7 @@ test.describe("search and link previews", () => {
   for (const key of PAGE_KEYS) {
     const copy = PAGES[key];
     const indexable = isIndexable(pageStatus(copy.content));
+    if (PUBLISHED_ONLY && (LEGAL_PAGE_KEYS as readonly string[]).includes(key)) continue;
 
     test(`${copy.path} has its title, description, canonical link, preview tags and preview picture`, async ({ page }) => {
       await page.goto(copy.path);
