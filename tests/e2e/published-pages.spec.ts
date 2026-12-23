@@ -132,6 +132,37 @@ test.describe("production, before the academy's content arrives", () => {
   }
 
   /**
+   * The gallery stays a stub until photos are published (D24, 7d): no grid, no photo asked for, no
+   * lightbox. Next sends the chunk of every client component a page imports, rendered or not, so the stub
+   * gets the grid's loader island as well (613 B gz, within its 0.8 KB in budgets.spec.ts): it is never
+   * rendered, so it never runs, and the lightbox it would bring is never asked for.
+   */
+  test("/gallery's stub asks for no photo and runs no gallery code: /about's scripts and the idle island", async ({ page }) => {
+    const before = async (path: string) => {
+      await page.goto(path, { waitUntil: "load" });
+      return page.evaluate(() => {
+        const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+        return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+          .filter((entry) => entry.responseEnd <= navigation.loadEventStart)
+          .map((entry) => new URL(entry.name).pathname);
+      });
+    };
+    const scripts = (paths: string[]) => paths.filter((path) => path.endsWith(".js")).sort();
+    const gallery = await before("/gallery");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".gallery-grid, .gallery-link, dialog")).toHaveCount(0);
+    expect(gallery.filter((path) => path.includes("/images/gallery/")), "a gallery photo was asked for").toEqual([]);
+    const after = await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname));
+    expect(after.filter((path) => path.includes("/images/gallery/")), "a gallery photo was asked for after load").toEqual([]);
+    const bodies = await Promise.all(scripts(after).map(async (path) => [path, await (await page.request.get(path)).text()] as const));
+    expect(bodies.filter(([, body]) => body.includes("lightbox-count")).map(([path]) => path), "the lightbox was asked for").toEqual([]);
+    const about = scripts(await before("/about"));
+    const extra = bodies.filter(([path]) => scripts(gallery).includes(path) && !about.includes(path));
+    expect(extra.map(([path]) => path).length, "scripts beyond /about's: the island alone").toBeLessThanOrEqual(1);
+    for (const [path, body] of extra) expect(body, `${path} is the gallery's loader island`).toContain('"GalleryLoader"');
+  });
+
+  /**
    * About, Programs and Competitions (7b) keep what the academy has confirmed and drop the rest: no
    * Latha's story, week strip or approach; no level details; no age cut-offs, winners or next date. Each
    * is still a real, indexed page with its one marker.

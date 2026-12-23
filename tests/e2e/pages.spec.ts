@@ -3,7 +3,7 @@ import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES } from "../../src/content/pages
 import { NAV_LINKS } from "../../src/content/site";
 import { seriousAxeFindings } from "./axe";
 import { expect, test } from "./fixtures";
-import { CLS_LIMIT, layoutShifts, waitForReady } from "./helpers";
+import { CLS_LIMIT, largestPaint, layoutShifts, waitForReady } from "./helpers";
 
 /**
  * The inner pages (docs/PLAN.md, Phase 7). This spec runs against the gate's build, which shows
@@ -18,25 +18,6 @@ const PAGE_KEYS = [...INNER_PAGE_KEYS, ...LEGAL_PAGE_KEYS] as const;
 
 /** The page's opening words: the eyebrow, the H1 and the intro under it, drawn by the server; none moves in. */
 const INTRO_WORDS = "[data-page-intro] > p, [data-page-intro] > h1";
-
-/** The page's LCP element so far, as "TAG: start of its text", and when it painted against the first contentful paint. */
-async function largestPaint(page: Page): Promise<{ element: string; tag: string; afterFirstPaint: number }> {
-  return page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        new PerformanceObserver((list) => {
-          const last = list.getEntries().at(-1) as (PerformanceEntry & { element: Element | null }) | undefined;
-          const element = last?.element;
-          const [firstPaint] = performance.getEntriesByName("first-contentful-paint");
-          resolve({
-            element: element ? `${element.tagName}: ${element.textContent?.trim().slice(0, 40)}` : "none",
-            tag: element?.tagName ?? "none",
-            afterFirstPaint: (last?.startTime ?? Infinity) - (firstPaint?.startTime ?? 0),
-          });
-        }).observe({ type: "largest-contentful-paint", buffered: true });
-      }),
-  );
-}
 
 /** A frame at 60 Hz, and a little: the largest paint came with the first one, or with the web font that followed it. */
 const SAME_PAINT_MS = 200;
@@ -64,7 +45,7 @@ test.describe("inner pages", () => {
     const copy = PAGES[key];
 
     test.describe(copy.path, () => {
-      test("opens with its eyebrow, H1 and intro; its largest paint is words drawn at first paint; nothing shifts", async ({ page }) => {
+      test("opens with its eyebrow, H1 and intro; its largest paint is words drawn at first paint, or on /gallery a first-row photo; nothing shifts", async ({ page }) => {
         await page.goto(copy.path);
         await waitForReady(page);
 
@@ -74,10 +55,15 @@ test.describe("inner pages", () => {
         await expect(main.getByText(copy.intro)).toBeVisible();
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         // Words, never a picture: the H1 on wide screens, the intro under it on narrow ones, or on a page
-        // still shorter than the screen (7a) the footer's call to action. All are drawn by the server.
+        // still shorter than the screen (7a) the footer's call to action. All are drawn by the server. The
+        // one exception is /gallery, where a first-row photo may be larger and is loaded at once (7d).
         const lcp = await largestPaint(page);
-        expect(["H1", "P"], lcp.element).toContain(lcp.tag);
-        expect(lcp.afterFirstPaint, lcp.element).toBeLessThan(SAME_PAINT_MS);
+        if (key === "gallery" && lcp.tag === "IMG") {
+          expect(lcp.firstRowPhoto, lcp.element).toBe(true);
+        } else {
+          expect(["H1", "P"], lcp.element).toContain(lcp.tag);
+          expect(lcp.afterFirstPaint, lcp.element).toBeLessThan(SAME_PAINT_MS);
+        }
         const shifts = await layoutShifts(page);
         expect(shifts.total, shifts.shifts.join("\n")).toBeLessThan(CLS_LIMIT);
       });

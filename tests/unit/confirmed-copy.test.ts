@@ -6,6 +6,8 @@ import { PAGES } from "@/content/pages";
 import { PROGRAMS_FORMAT, PROGRAMS_LEVELS_SECTION } from "@/content/programs";
 import { CONTACT_CHANNELS_SECTION, CONTACT_DEMO_SLOT, CONTACT_STUDENTS_SECTION } from "@/content/contact";
 import { FAQ_GROUPS, FAQ_STILL_WONDERING } from "@/content/faq";
+import { GALLERY_PAGE_SECTION } from "@/content/gallery";
+import { LIGHTBOX } from "@/content/lightbox";
 import { UNCONFIRMED } from "./helpers/unconfirmed";
 
 /**
@@ -32,9 +34,11 @@ const PRODUCTION_WORDS: Record<string, string> = {
   "the students' section": Object.values(CONTACT_STUDENTS_SECTION).join(" "),
   "faq page": [PAGES.faq.description, PAGES.faq.headline, PAGES.faq.intro, PAGES.faq.stubIntro].join(" "),
   "still wondering": [FAQ_STILL_WONDERING.eyebrow, FAQ_STILL_WONDERING.headingStart, FAQ_STILL_WONDERING.headingMarked, FAQ_STILL_WONDERING.withWhatsApp, FAQ_STILL_WONDERING.withoutWhatsApp].join(" "),
+  "gallery page": [PAGES.gallery.description, PAGES.gallery.headline, PAGES.gallery.intro, PAGES.gallery.stubIntro].join(" "),
+  "the photos and their viewer": [...Object.values(GALLERY_PAGE_SECTION), ...Object.values(LIGHTBOX)].join(" "),
 };
 
-describe("the confirmed words on About, Programs, Competitions, Contact and the FAQ", () => {
+describe("the confirmed words on About, Programs, Competitions, Contact, the FAQ and the Gallery", () => {
   it.each(Object.entries(PRODUCTION_WORDS))("%s claims nothing the academy has not confirmed", (_name, words) => {
     expect(words.length).toBeGreaterThan(0);
     for (const [what, pattern] of UNCONFIRMED) expect(words, what).not.toMatch(pattern);

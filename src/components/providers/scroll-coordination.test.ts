@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { driveLenisElsewhere, isLenisDrivenElsewhere, notifyRouteChange, onRouteChange } from "./scroll-coordination";
+import type Lenis from "lenis";
+import { currentLenis, driveLenisElsewhere, isLenisDrivenElsewhere, notifyRouteChange, onRouteChange, setCurrentLenis } from "./scroll-coordination";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -57,5 +58,18 @@ describe("onRouteChange", () => {
     expect(after).toHaveBeenCalledOnce();
     offFirst();
     offSecond();
+  });
+});
+
+describe("currentLenis", () => {
+  it("is the Lenis last set, and none once it has gone", () => {
+    expect(currentLenis()).toBeUndefined();
+    const lenis = { stop: vi.fn() } as unknown as Lenis;
+
+    setCurrentLenis(lenis);
+    expect(currentLenis()).toBe(lenis);
+
+    setCurrentLenis(undefined);
+    expect(currentLenis()).toBeUndefined();
   });
 });

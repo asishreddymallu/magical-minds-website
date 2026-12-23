@@ -73,6 +73,35 @@ export async function waitForReady(page: Page): Promise<void> {
   await waitForFonts(page);
 }
 
+/**
+ * The page's LCP element so far, as "TAG: start of its text" (a photo's alt), when it painted against the
+ * first contentful paint, and whether it is a /gallery photo on the first row, loaded at once.
+ */
+export async function largestPaint(
+  page: Page,
+): Promise<{ element: string; tag: string; afterFirstPaint: number; firstRowPhoto: boolean }> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        new PerformanceObserver((list) => {
+          const last = list.getEntries().at(-1) as (PerformanceEntry & { element: Element | null }) | undefined;
+          const element = last?.element;
+          const [firstPaint] = performance.getEntriesByName("first-contentful-paint");
+          // A /gallery photo on the grid's first row, which the page loads at once (7d).
+          const item = element?.closest(".gallery-item");
+          const first = item?.parentElement?.firstElementChild;
+          const onFirstRow = item != null && first != null && Math.abs(item.getBoundingClientRect().top - first.getBoundingClientRect().top) < 1;
+          resolve({
+            element: element ? `${element.tagName}: ${(element.getAttribute("alt") ?? element.textContent)?.trim().slice(0, 40)}` : "none",
+            tag: element?.tagName ?? "none",
+            afterFirstPaint: (last?.startTime ?? Infinity) - (firstPaint?.startTime ?? 0),
+            firstRowPhoto: onFirstRow && element?.getAttribute("loading") === "eager",
+          });
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+      }),
+  );
+}
+
 /** CLS budget is 0.1 (DESIGN.md §6); the hero aims for none at all. */
 export const CLS_LIMIT = 0.01;
 

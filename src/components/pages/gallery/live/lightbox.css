@@ -1,0 +1,174 @@
+/*
+ * The gallery lightbox (docs/PLAN.md, Phase 7d; lightbox.ts). It comes with the lazy chunk, after `load`,
+ * and the chunk waits for `--lightbox` before it opens the dialog. Navy night behind the photo; round
+ * icon buttons in gold outline, as DESIGN.md §8's secondary buttons on dark, 52px across (its height on
+ * phones), and the focus ring gold on dark. On a phone the buttons sit in the corners, the count between
+ * the two steps at the foot; from 768px the steps move to the photo's sides. The photo's box is its own
+ * shape (`--ratio`), as large as the screen leaves room for.
+ */
+@layer components {
+  .lightbox {
+    --lightbox: 1;
+    --bar: 4.5rem;
+    --button: 3.25rem;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: var(--bar) 1rem;
+    border: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    touch-action: pan-y pinch-zoom;
+    background-color: var(--color-navy-950);
+    color: var(--color-white);
+  }
+
+  .lightbox[open] {
+    display: grid;
+    place-items: center;
+  }
+
+  .lightbox::backdrop {
+    background: none;
+  }
+
+  .lightbox-figure {
+    margin: 0;
+    aspect-ratio: var(--ratio);
+    width: min(100%, calc((100dvh - 2 * var(--bar)) * var(--ratio)));
+    border-radius: 1rem;
+    overflow: hidden;
+
+    & img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+
+  .lightbox-close,
+  .lightbox-step {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--button);
+    height: var(--button);
+    padding: 0;
+    border: 2px solid var(--color-gold);
+    border-radius: 9999px;
+    background-color: var(--color-navy-950);
+    color: var(--color-gold);
+    cursor: pointer;
+    transition-property: color, background-color;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out-expo);
+
+    & svg {
+      width: 1.5rem;
+      height: 1.5rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    &:focus-visible {
+      outline-color: var(--color-gold);
+    }
+  }
+
+  .lightbox-close {
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+
+  .lightbox-step {
+    bottom: 0.75rem;
+  }
+
+  .lightbox-previous {
+    left: 0.75rem;
+  }
+
+  .lightbox-next {
+    right: 0.75rem;
+  }
+
+  .lightbox-count {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 50%;
+    translate: -50% 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--button);
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    .lightbox-close:hover,
+    .lightbox-step:hover {
+      background-color: var(--color-gold);
+      color: var(--color-navy-950);
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .lightbox {
+      padding-inline: calc(var(--button) + 3rem);
+    }
+
+    .lightbox-close {
+      top: 1.25rem;
+      right: 1.5rem;
+    }
+
+    .lightbox-step {
+      top: 50%;
+      bottom: auto;
+      translate: 0 -50%;
+    }
+
+    .lightbox-previous {
+      left: 1.5rem;
+    }
+
+    .lightbox-next {
+      right: 1.5rem;
+    }
+
+    .lightbox-count {
+      bottom: 1.25rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lightbox[open] {
+      animation: lightbox-in var(--duration-base) var(--ease-out-expo);
+    }
+  }
+
+  /* A forced-colour theme repaints the fill: the buttons keep a border it draws, and its own focus ring. */
+  @media (forced-colors: active) {
+    .lightbox-close,
+    .lightbox-step {
+      border-color: ButtonText;
+
+      &:focus-visible {
+        outline-color: CanvasText;
+      }
+    }
+  }
+}
+
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+}

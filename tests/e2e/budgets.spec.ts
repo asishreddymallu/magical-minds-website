@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
 import { expect, test } from "./fixtures";
@@ -61,6 +62,15 @@ const HOME_LIVE_BUDGET = 10 * KB;
  * drift (D16). No inner page has a client component of its own yet; they share one set of scripts.
  */
 const INNER_JS_BEFORE_LOAD_BUDGET = 203.2 * KB;
+
+/**
+ * The gallery's GalleryLoader island (7d): the one client component of an inner page, on /gallery alone.
+ * It asks for the lightbox once the page has loaded, so all it adds before `load` is itself.
+ */
+const GALLERY_ISLAND_BUDGET = 0.8 * KB;
+
+/** The gallery's lightbox (7d), its script and its stylesheet together, asked for after `load`. */
+const LIGHTBOX_BUDGET = 6 * KB;
 
 /** An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its eight level rows, gets more from 7b; the FAQ gets 18 KB, since the academy's real answers will be longer than the drafts' (7c). */
 const INNER_DOCUMENT_BUDGET: Record<(typeof INNER_PAGE_KEYS)[number] | (typeof LEGAL_PAGE_KEYS)[number], number> = {
@@ -270,7 +280,8 @@ test.describe("inner page byte budgets (375px, returning visit)", () => {
 
       expect(scriptsBeforeLoad.length, "the page fetched no scripts before load").toBeGreaterThan(0);
       expectCompressed([...scriptsBeforeLoad, document]);
-      expect(scripts, `JS before load is ${kb(scripts)} gz`).toBeLessThanOrEqual(INNER_JS_BEFORE_LOAD_BUDGET);
+      const jsBudget = INNER_JS_BEFORE_LOAD_BUDGET + (key === "gallery" ? GALLERY_ISLAND_BUDGET : 0);
+      expect(scripts, `JS before load is ${kb(scripts)} gz`).toBeLessThanOrEqual(jsBudget);
       expect(document.encoded, `the document is ${kb(document.encoded)} gz`).toBeLessThanOrEqual(documentBudget);
 
       // Only the site-wide stylesheet. A route's own would be named in the prefetch of every page linking to
@@ -278,4 +289,74 @@ test.describe("inner page byte budgets (375px, returning visit)", () => {
       expect(ownSheets, "the page loads a stylesheet the home page does not").toEqual([]);
     });
   }
+});
+
+test.describe("the gallery's lightbox (375px, returning visit)", () => {
+  test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
+  test.skip(process.env.E2E_CONTENT === "published", "The gallery is a stub in production until photos are published");
+
+  /**
+   * Every script /about fetches, before its load and after. Once a page has loaded, Next prefetches the
+   * routes it links to, and /gallery links to the same ones: on /gallery those scripts come from the cache
+   * before its `load` (which the first row's photos hold back), or alongside the viewer's import just after
+   * it. They are not the gallery's. The viewer's own chunk is a dynamic import, which no prefetch names.
+   */
+  async function aboutScripts(page: Page): Promise<Set<string>> {
+    await page.goto("/about", { waitUntil: "networkidle" });
+    return new Set(
+      await page.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .map((entry) => new URL(entry.name).pathname)
+          .filter((path) => path.endsWith(".js")),
+      ),
+    );
+  }
+
+  test("the island is all /gallery adds before load, within its own budget", async ({ page }, testInfo) => {
+    const about = await aboutScripts(page);
+    const { scriptsBeforeLoad } = await transfersOf(page, "/gallery");
+    const island = scriptsBeforeLoad.filter(({ path }) => !about.has(path));
+    // `next start` sends a file under COMPRESSION_THRESHOLD as it is, and the island is one. Every budget
+    // here is gzip bytes, so such a file is gzipped here (at the middleware's default level) to compare.
+    const gzipped = await Promise.all(
+      island.map(async ({ path, encoded, decoded }) => (encoded < decoded ? encoded : gzipSync(await (await page.request.get(path)).body()).length)),
+    );
+    const bytes = gzipped.reduce((sum, size) => sum + size, 0);
+    testInfo.annotations.push({
+      type: "gallery island",
+      description: `${bytes} B gz (${total(island)} B as next start sends it) in ${island.length} scripts: ${listed(island)}`,
+    });
+
+    expect(island.length, "the gallery added one script of its own").toBe(1);
+    expect(bytes, `the island is ${bytes} B gz`).toBeLessThanOrEqual(GALLERY_ISLAND_BUDGET);
+  });
+
+  test("the lightbox arrives after load, its stylesheet with it, within its own budget", async ({ page }, testInfo) => {
+    const about = await aboutScripts(page);
+    await page.goto("/gallery", { waitUntil: "load" });
+    await expect(page.locator("dialog.lightbox"), "the lightbox's chunk landed").toBeAttached({ timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
+    const afterLoad = await page.evaluate(() => {
+      const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+      return (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+        .filter((entry) => /\.(js|css)$/.test(new URL(entry.name).pathname) && entry.startTime >= navigation.loadEventStart)
+        .map((entry) => ({ path: new URL(entry.name).pathname, encoded: entry.encodedBodySize, decoded: entry.decodedBodySize, start: entry.startTime }));
+    });
+    const scripts = afterLoad.filter(({ path }) => path.endsWith(".js") && !about.has(path));
+    const bodies = await Promise.all(scripts.map(async ({ path }) => (await page.request.get(path)).text()));
+    const viewer = scripts.find((_, index) => bodies[index].includes("lightbox-count"));
+    if (!viewer) throw new Error(`No script after load carries the lightbox: ${afterLoad.map(({ path }) => path).join(", ")}`);
+    const chunk = afterLoad.filter(({ path, start }) => !about.has(path) && Math.abs(start - viewer.start) <= SAME_IMPORT_MS);
+    const bytes = total(chunk);
+    testInfo.annotations.push({
+      type: "lightbox chunk",
+      description: `${kb(bytes)} gz in ${chunk.length} files: ${chunk
+        .map(({ path, encoded, decoded }) => `${path.split("/").pop()} ${kb(encoded)} (${kb(decoded)} raw)`)
+        .join(", ")}`,
+    });
+
+    expect(chunk.some(({ path }) => path.endsWith(".css")), "its stylesheet comes with it, after load, not in the page's head").toBe(true);
+    expect(bytes, `the lightbox is ${kb(bytes)} gz`).toBeLessThanOrEqual(LIGHTBOX_BUDGET);
+  });
 });

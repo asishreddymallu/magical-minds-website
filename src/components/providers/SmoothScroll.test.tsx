@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { driveLenisElsewhere } from "./scroll-coordination";
+import { currentLenis, driveLenisElsewhere } from "./scroll-coordination";
 
 const mocks = vi.hoisted(() => ({ raf: vi.fn() }));
 
@@ -54,5 +54,13 @@ describe("SmoothScroll's frame loop (D23: no GSAP in the shared layout)", () => 
     runFrame(32);
 
     expect(mocks.raf.mock.calls).toEqual([[32]]);
+  });
+
+  it("makes its Lenis the current one for code outside React, and takes it away when it goes", () => {
+    const { unmount } = render(<SmoothScroll>page</SmoothScroll>);
+    expect(currentLenis()?.raf).toBe(mocks.raf);
+
+    unmount();
+    expect(currentLenis()).toBeUndefined();
   });
 });

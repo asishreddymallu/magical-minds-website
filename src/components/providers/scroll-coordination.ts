@@ -5,6 +5,8 @@
  * and hooks into route changes to tidy ScrollTrigger. Every other page loads neither.
  */
 
+import type Lenis from "lenis";
+
 /** How many takeovers are live: a count, so one ending never hands the loop back while another still drives. */
 let takeovers = 0;
 
@@ -46,4 +48,20 @@ export function notifyRouteChange(): void {
       reportError(error);
     }
   }
+}
+
+let rootLenis: Lenis | undefined;
+
+/**
+ * The site's Lenis, for code outside React: the gallery's lightbox (7d), a lazy chunk, stops it while
+ * open. An inner page's island that called `useLenis()` itself made the bundler regroup the shared
+ * chunks, 0.6 KB gz more on every page (measured), so the island leaves Lenis to the chunk.
+ */
+export function currentLenis(): Lenis | undefined {
+  return rootLenis;
+}
+
+/** SmoothScroll keeps it current. */
+export function setCurrentLenis(lenis: Lenis | undefined): void {
+  rootLenis = lenis;
 }

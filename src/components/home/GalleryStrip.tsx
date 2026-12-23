@@ -2,11 +2,10 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Container } from "@/components/ui/Container";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { encodedPhoto, GalleryPicture } from "@/components/ui/GalleryPicture";
 import { GALLERY_SECTION } from "@/content/home";
-import { GALLERY_ENCODED } from "@/content/gallery-encoded";
 import type { GalleryContent, GalleryPhoto } from "@/content/gallery";
 import type { SectionMode } from "@/lib/content/publish";
-import { galleryPath } from "@/lib/gallery/files";
 
 interface GalleryStripProps {
   content: GalleryContent;
@@ -14,30 +13,14 @@ interface GalleryStripProps {
 }
 
 /**
- * One photo: a <picture> choosing the large size from 768px and the small one below it, AVIF first,
- * with the small WebP as the fallback (docs/PLAN.md, D18). The box is reserved from the encoded
- * size and tinted with the photo's average colour until it loads. A copy for the marquee's second
- * half has an empty alt and is hidden from assistive tech with its whole row.
+ * One photo (GalleryPicture: the large size from 768px, AVIF first), its box tinted with the photo's
+ * average colour until it loads. A copy for the marquee's second half has an empty alt and is hidden
+ * from assistive tech with its whole row.
  */
 function Photo({ photo, copy }: { photo: GalleryPhoto; copy: boolean }) {
-  const encoded = GALLERY_ENCODED[photo.file];
-  if (!encoded) throw new Error(`No encoded files for the gallery photo "${photo.file}". Run npm run encode:gallery.`);
-
   return (
-    <li className="strip-photo" style={{ backgroundColor: encoded.color }}>
-      <picture>
-        <source type="image/avif" media="(min-width: 768px)" srcSet={galleryPath(photo.file, "l", "avif")} />
-        <source type="image/avif" srcSet={galleryPath(photo.file, "s", "avif")} />
-        <source type="image/webp" media="(min-width: 768px)" srcSet={galleryPath(photo.file, "l", "webp")} />
-        <img
-          src={galleryPath(photo.file, "s", "webp")}
-          alt={copy ? "" : photo.alt}
-          width={encoded.width}
-          height={encoded.height}
-          loading="lazy"
-          decoding="async"
-        />
-      </picture>
+    <li className="strip-photo" style={{ backgroundColor: encodedPhoto(photo.file).color }}>
+      <GalleryPicture file={photo.file} alt={copy ? "" : photo.alt} />
     </li>
   );
 }

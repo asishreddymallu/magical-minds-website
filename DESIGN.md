@@ -157,7 +157,7 @@ Line length 60–75 characters. Body line-height 1.6, headings 1.05–1.15.
 | **Star burst** micro-interaction | Primary buttons on click, badge unlocks |
 | **Magnetic buttons** | Primary CTAs, desktop only |
 | **Odometer stats** | Students, batches, years, competitions: the stat counts up from 0 as it scrolls into view, each digit that changes rolling up to the next. A column, and the comma on its right, stays blank until the count reaches it, so no leading zero ever shows. The final number is always in the HTML |
-| **Infinite gallery** | Student photos and trophies. On the home page a CSS marquee that pauses on hover and focus and has a visible "Pause photos" switch; under reduced motion the photos sit still in wrapped rows |
+| **Infinite gallery** | Student photos and trophies. On the home page a CSS marquee that pauses on hover and focus and has a visible "Pause photos" switch; under reduced motion the photos sit still in wrapped rows. `/gallery` itself does not move: justified rows and a viewer (§9) |
 | **Zero-gravity beads** | Gold beads floating in the night sky of the demo call to action (the end of the Journey), drifting and turning with the scroll |
 | **Day/night toggle** (sun ↔ moon) | Navbar; switching to night jumps to the Stars |
 | **SVG path draw** | The golden path connecting the 8 levels |
@@ -247,7 +247,7 @@ Cloudflare Turnstile, and a friendly success state with a star burst.
 | `/about` | Latha's story, teaching approach, online classes twice a week, batches |
 | `/programs` | The 8 levels in detail, age guidance, class format |
 | `/competitions` | Institute-wide competitions, Sr/Jr categories, past winners |
-| `/gallery` | Infinite gallery: achievements, trophies, class moments |
+| `/gallery` | Achievements, trophies, class moments: the intro, then the photos in justified rows (each photo keeps its own shape, every row one height, nothing cropped, no bento), then the demo call. A photo opens in a viewer (a native `<dialog>`: Previous and Next round the ends, the arrow keys, a swipe on a phone, "3 of 12", Escape and focus back to the photo; no slide under reduced motion). The viewer changes no URL and there are no filters (docs/PLAN.md, Phase 7, D28); without JS each photo links to its large picture |
 | `/faq` | Parent questions in five groups (classes, levels, competitions, joining, online set-up), each question a native `<details>` with an id for deep links. Every answer is published on its own, only once the academy has signed off its wording (docs/PLAN.md, Phase 7, D31); the fees answer stays unpublished (D33) |
 | `/contact` | The booking slot (`#book-demo`: every "Book a free demo" link on the site lands here), then the channels (WhatsApp, phone, email, social links, reply hours) and a way in for students. No map: the classes are online. Until Phase 8's form, the slot holds a WhatsApp message to book, only when the academy has published a number; the slot keeps its height when the form arrives |
 | `/privacy`, `/terms` | Plain-language drafts for parents, marked "Draft, under review", needed before the demo form collects anyone's details. Production answers 404 until they are approved (docs/PLAN.md, Phase 7, D32) |

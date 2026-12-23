@@ -1,6 +1,6 @@
 /**
- * The home page's gallery strip (docs/PLAN.md, Phase 6; the /gallery page follows in Phase 7). The
- * trust rule: a photo is only shown with a parent's written permission. Every entry below is a
+ * The gallery photos: the home page's strip (docs/PLAN.md, Phase 6) and the /gallery page's grid and
+ * lightbox (Phase 7d) show the same list. The trust rule: a photo is only shown with a parent's written permission. Every entry below is a
  * PLACEHOLDER tile, drawn in the brand colours by `npm run encode:gallery`; `published` stays false
  * until each is replaced by a real photo. A published section may hold no placeholder entry
  * (gallery.test.ts).
@@ -28,6 +28,19 @@ export interface GalleryContent {
   published: boolean;
   photos: readonly GalleryPhoto[];
 }
+
+/**
+ * The /gallery page's photos (Phase 7d): a section under the intro, its h2 naming the grid. The lightbox's
+ * words are in lightbox.ts, apart from the photos, since the lightbox's lazy chunk imports them and a
+ * client file may hold no stand-in (scripts/check-published-build.mjs).
+ */
+export const GALLERY_PAGE_SECTION = {
+  id: "photos",
+  eyebrow: "Photos",
+  heading: "Moments from our classes",
+  /** The grid is a list of photos; the h2 names the section, this the list. */
+  listLabel: "Photos from our classes",
+} as const;
 
 const placeholder = (number: number, kind: GalleryKind, alt: string): GalleryPhoto => ({
   file: `placeholder-${number}`,

@@ -106,11 +106,10 @@ export const PAGES = {
   gallery: {
     path: "/gallery",
     title: "Gallery",
-    description:
-      "Class moments, trophies and certificates from the online abacus classes of Magical Minds Abacus Academy.",
+    description: "Moments from the online abacus classes of Magical Minds Abacus Academy.",
     eyebrow: "Gallery",
     headline: "A peek inside our classes",
-    intro: "Students at work, trophies and certificates, shared with their parents' permission.",
+    intro: "Moments from our online classes, shared with parents' permission.",
     stubIntro: "Photos from our classes are on their way. Until then, book a free demo and see a class for yourself.",
     content: { confirmed: false, sections: [gated(GALLERY.published, GALLERY.photos)] },
   },

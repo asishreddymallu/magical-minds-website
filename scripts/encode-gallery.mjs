@@ -1,14 +1,18 @@
 /**
- * Encodes the home page's gallery photos (docs/PLAN.md, Phase 6, D18): each original becomes two
- * heights, each in AVIF and WebP, under public/images/gallery/, with a byte cap per file. It also
- * writes src/content/gallery-encoded.ts: every photo's size and average colour, which the strip uses
- * so a photo's box is reserved (and tinted) before it loads.
+ * Encodes the gallery photos (docs/PLAN.md, Phase 6, D18; Phase 7, D30): each original becomes two
+ * thumbnail heights and the lightbox's size (1,600 px on the long side), each in AVIF and WebP, under
+ * public/images/gallery/, with a byte cap per file. It also writes src/content/gallery-encoded.ts: every
+ * photo's size and average colour, which the strip and the /gallery grid use so a photo's box is
+ * reserved (and tinted) before it loads. The lightbox's size is worked out from that recorded size
+ * (src/lib/gallery/files.ts, `xlSize`), so the manifest needs nothing more for it.
  *
  * Usage:
  *   npm run encode:gallery
  *     Encodes the originals in content-source/gallery/ (jpg, png, webp, tiff; at least 1,600 px on the
  *     long side; gitignored, because they show children). With none there, it draws the PLACEHOLDER
- *     tiles instead: abstract abacus art in the brand colours, never a stock photo.
+ *     tiles instead: abstract abacus art in the brand colours, never a stock photo. An original's name
+ *     becomes a public address (/images/gallery/<name>-xl.webp): lower-case letters, digits and hyphens,
+ *     such as class-2025-03, and never a child's name. The run stops before writing anything if one is not.
  *   npm run encode:gallery -- --placeholders
  *     Draws the PLACEHOLDER tiles too, and keeps them next to the originals.
  *   npm run encode:gallery -- --prune
@@ -18,8 +22,9 @@
  * originals drops the PLACEHOLDER tiles. A file in public/images/gallery/ that no listed photo uses
  * is removed, so a replaced photo leaves nothing behind.
  *
- * The heights and byte caps below repeat src/lib/gallery/files.ts, which a plain Node script cannot
- * import; tests/unit/gallery-files.test.ts weighs every file on disk against that module's caps.
+ * The sizes and byte caps below repeat src/lib/gallery/files.ts, which a plain Node script cannot
+ * import; tests/unit/gallery-files.test.ts weighs every file on disk against that module's caps, and
+ * checks that this script's copy says the same.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
@@ -35,13 +40,17 @@ const KB = 1024;
 const VARIANTS = {
   s: { height: 416, caps: { avif: 30 * KB, webp: 42 * KB } },
   l: { height: 576, caps: { avif: 50 * KB, webp: 70 * KB } },
+  xl: { longSide: 1600, caps: { avif: 160 * KB, webp: 240 * KB } },
 };
-/** The small size is what the manifest records; the large one has the same shape. */
+/** The small size is what the manifest records; the others have the same shape. Encoded first, since xl is worked out from it. */
 const RECORDED = "s";
 const AVIF_QUALITIES = [56, 50, 45, 40, 35, 30, 25];
 const WEBP_QUALITIES = [82, 76, 70, 64, 58, 52, 46, 40];
-const MIN_LONG_SIDE = 1600;
+/** The lightbox's long side (D30): an original must have at least this. */
+const MIN_LONG_SIDE = VARIANTS.xl.longSide;
 const ORIGINAL = /\.(jpe?g|png|webp|tiff?)$/i;
+/** What a photo's name may be (src/lib/gallery/files.ts, PHOTO_NAME, says why). */
+const PHOTO_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The drawn stand-ins, as opposed to the originals. */
 const TILE_NAME = /^placeholder-\d+$/;
 /** One line of the manifest this script writes. */
@@ -88,9 +97,9 @@ function seeded(seed) {
 
 const round = (value) => Math.round(value * 10) / 10;
 
-/** One PLACEHOLDER tile: a loose abacus (rods and beads), a big star cropped by an edge, a small red one. */
+/** One PLACEHOLDER tile: a loose abacus (rods and beads), a big star cropped by an edge, a small red one. Drawn as tall as the lightbox's long side, so its xl size is never enlarged. */
 function tileSvg(index, aspect) {
-  const height = VARIANTS.l.height * 2;
+  const height = VARIANTS.xl.longSide;
   const width = Math.round(height * aspect);
   const random = seeded(index * 7919 + 13);
   const palette = TILE_PALETTES[index % TILE_PALETTES.length];
@@ -141,6 +150,20 @@ async function encodeWithin(pipeline, format, cap, name) {
   throw new Error(`${name}: even the lowest quality is over ${Math.round(cap / KB)} KB. Crop the photo tighter or simplify it.`);
 }
 
+const even = (value) => 2 * Math.round(value / 2);
+
+/**
+ * A variant's pixel size: a thumbnail at its height in the original's shape; xl from the recorded small
+ * size, as src/lib/gallery/files.ts `xlSize` works it out, so the page and the files always agree.
+ */
+function sizeOf(variant, aspect, recorded) {
+  const { height, longSide } = VARIANTS[variant];
+  if (height) return { width: even(height * aspect), height };
+  return recorded.width >= recorded.height
+    ? { width: longSide, height: even((longSide * recorded.height) / recorded.width) }
+    : { width: even((longSide * recorded.width) / recorded.height), height: longSide };
+}
+
 async function encodePhoto(name, input, { checkSize }) {
   const { data, info } = await sharp(input).rotate().toBuffer({ resolveWithObject: true });
   if (checkSize && Math.max(info.width, info.height) < MIN_LONG_SIDE) {
@@ -149,8 +172,8 @@ async function encodePhoto(name, input, { checkSize }) {
   const aspect = info.width / info.height;
   const written = [];
   let recorded;
-  for (const [variant, { height, caps }] of Object.entries(VARIANTS)) {
-    const width = 2 * Math.round((height * aspect) / 2);
+  for (const [variant, { caps }] of Object.entries(VARIANTS)) {
+    const { width, height } = sizeOf(variant, aspect, recorded);
     const resized = sharp(data).resize(width, height, { kernel: "lanczos3" });
     for (const format of ["avif", "webp"]) {
       const file = `${name}-${variant}.${format}`;
@@ -190,6 +213,13 @@ async function main() {
   const fresh = {};
   let written = 0;
 
+  const misnamed = originals.filter((file) => !PHOTO_NAME.test(basename(file, extname(file))));
+  if (misnamed.length > 0) {
+    throw new Error(
+      `Rename ${misnamed.join(", ")} in content-source/gallery/ to lower-case letters, digits and hyphens (say, class-2025-03): ` +
+        "the name is the photo's public address, so it is never a child's name.",
+    );
+  }
   for (const file of originals) {
     const name = basename(file, extname(file));
     console.log(name);
@@ -226,11 +256,12 @@ async function main() {
     MANIFEST,
     `/**
  * The size and average colour of every encoded gallery photo, at the small size (docs/PLAN.md, Phase 6, D18).
+ * The other sizes have the same shape; the lightbox's (xl) is worked out from this one (src/lib/gallery/files.ts, \`xlSize\`).
  * Written by \`npm run encode:gallery\` (scripts/encode-gallery.mjs): do not edit it by hand.
  */
 
 export interface EncodedPhoto {
-  /** Pixels of the small size; the large size has the same shape. */
+  /** Pixels of the small size; the other sizes have the same shape. */
   width: number;
   height: number;
   /** The photo's average colour, shown behind it until it loads. */
