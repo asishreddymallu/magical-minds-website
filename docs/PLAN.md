@@ -13,8 +13,8 @@
 | 4 | Home hero and 3D abacus | done |
 | 5 | The Journey | done (5a–5d) |
 | 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
-| 7 | Inner pages | in progress: planned 2026-12-22; 7a 231488c; 7b 365dd84; 7c 5c66ae4; 7d built 2026-12-23, not committed |
-| 8 | Book-a-demo form | pending |
+| 7 | Inner pages | done (7a 231488c, 7b 365dd84, 7c 5c66ae4, 7d 0277845) |
+| 8 | Book-a-demo form | in progress: approved 2026-12-23; 8a built 2026-12-23, not committed |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
 
@@ -2206,15 +2206,455 @@ Not changed, on purpose:
 - *The academy:* the photos, with written permission, named as `PHOTO_NAME` says (never a child's name), at least 1,600px on the long side; then `GALLERY.published` and the scan's marker (above).
 - *Phase 9:* the demo button at 200% text (as on every inner page).
 
-## Phase 8: Book-a-demo form (Medium)
+## Phase 8: Book-a-demo form (High; three parts, 8a–8c)
 
-**Confirm first:** the `demo_requests` table in the `abacus-portal` Supabase project (columns, RLS insert-only policy, which key the site uses; a service-role key must stay server-only).
+The booking form in `/contact`'s reserved slot (`#book-demo`), where every "Book a free demo" link on the site already lands. It collects a parent's details about a child in India, so it is planned as security- and privacy-critical. Planned and approved 2026-12-23: D34–D45, D47 and D48 as recommended, D36 provisionally, D46 deferred to Phase 10.
 
-**Files:** `src/lib/schemas/demo.ts` (shared Zod schema); `src/app/contact/actions.ts` (validate → Turnstile `siteverify` → honeypot → rate limit → store); `src/lib/demo/store.ts` (storage interface; Supabase implementation once confirmed); `src/components/forms/` `BookDemoForm.tsx`, `FormField.tsx`, `SuccessState.tsx`.
+### What shaped this plan
 
-**Risks:** no silent lead loss (fail safely until storage is live); never log personal details; Turnstile test keys in dev, real keys in production.
+1. **`/contact` is a static shell** (`cacheComponents`), so the page cannot carry a per-request nonce. Next's CSP guide says nonces need dynamic rendering on every page, and the static shells, along with Phase 7's budgets, depend on prerendering. The guide's documented path without nonces is `script-src 'self' 'unsafe-inline'`. Its experimental SRI covers external scripts only, and Next's own inline `self.__next_f.push(…)` scripts are inline.
+2. **A Server Action submits without JavaScript.** A form whose `action` is a Server Action posts as plain HTML before hydration, and React queues the submission if the scripts are still loading. `useActionState` needs a client component, but the form's words can stay server-rendered.
+3. **Turnstile needs JavaScript.** Without JS there is no token, so a no-JS submission cannot be checked by Turnstile (D39).
+4. **The portal's Supabase project** (`abacus-portal`) already has `public.is_admin()`, the new key types (`sb_publishable_…` for the `anon` role, `sb_secret_…` with service-role power), Supabase Cron with Vault for scheduled jobs, and migrations run by hand in the SQL Editor. The portal's secret key can read every student's data, so the website must never hold it (D37).
+5. **Vercel's firewall allows one rate-limit rule on Hobby** (fixed window, keyed by IP, at the edge). That covers a per-IP limit without a database round trip.
+6. **Zod is server-only today** (`lib/env/public-env.ts`: "so Zod stays out of the client bundle"). Inner pages fetch 202.8 KB of JS before `load` against a 203.2 KB cap, so the client side of a shared schema must be small and loaded after `load` (D47).
+7. **The privacy draft** (`content/legal.ts`) already describes a form that asks for three things: the parent's name, a phone number and the child's age. It flags India's DPDP Act, 2023, and its "Who sees it", "How long we keep it" and "Cookies" lines are still PLACEHOLDER.
+8. **7c left these for Phase 8:** fill `.demo-slot` in place of the link, keep `data-demo-slot` and the CTA-zone mark, size `--demo-slot-min` from the real form, and add security headers and a CSP before the form ships.
 
-**Verify:** unit tests of the schema and the action with mocked `siteverify`; Playwright with Cloudflare's always-pass test key, screenshots of error and success states.
+### Decisions (approved 2026-12-23)
+
+These continue the numbering after Phase 7's D23–D33.
+
+- **D34. Fields:** the parent's name, a mobile number, the child's age band, an optional best time to reach the parent, and the consent box. **No free-text message in v1:** it invites a child's name, school or health details, and WhatsApp is where the conversation happens.
+- **D35. Phone:** Indian mobiles only (10 digits starting 6–9, with `+91`, `91` or `0` in front allowed), stored as `+91XXXXXXXXXX`. A parent outside India is pointed to WhatsApp, once published. *Alternative:* any country with a country code (more to validate; online classes might draw families abroad). **Approved, with the fallback worded plainly** (8c): a parent abroad must see at once that this form is for Indian numbers and how to reach the academy instead, e.g. "Outside India? Message us on WhatsApp", in the field's hint and in the error for a number that is not an Indian mobile.
+- **D36. Age as a band, not a year:** "4 or younger", "5 to 6", "7 to 8", "9 to 10", "11 to 12", "13 or older". Fewer taps on a phone, less precise data about the child, and no claim about which ages the academy takes, which is still unconfirmed. Enough to suggest a batch; the demo class settles the level. *Alternative:* whole years. **Approved provisionally, pending the academy's confirmation:** the bands live in one content constant (8b), which the form, the schema and the database check are all built from, so a change is one edit plus the migration's check.
+- **D37. Storage: a `demo_requests` table in the portal's project, plus an email** (option c). The website writes through one narrow function, `submit_demo_request(…)`, called with the publishable key and a website-only secret that the function checks. Direct access to the table is closed to `anon`, and RLS lets `is_admin()` read, update and delete. The website never holds the portal's `sb_secret_` key. A leaked website secret can only add requests, rate-limited (D40). *Rejected:* the secret key (it can read every student's data); email only (an inbox has no retention and no deletion, and becomes a second copy).
+- **D38. Notification:** an email sent after the response (`after()`), through a transactional provider (Resend recommended). It says "New demo request", with the parent's first name, the child's age band, the best time, and a link to a "Demo requests" page in the portal, **but no phone number:** the details live in one place, which has a retention job and a delete button. *Alternative:* the phone number in the email too, for speed, with a second copy in an inbox to clean.
+- **D39. Without JavaScript:** the form posts and is accepted, stored as `verified = false` (no Turnstile token possible), behind the honeypot, the edge rate limit, the per-phone limit and the hourly cap (D40). The email marks it "not spam-checked". *Alternative:* refuse a tokenless post with an inline "the spam check needs JavaScript; message us on WhatsApp". Switch to that if spam arrives by this path.
+- **D40. Rate limits:**
+  - *At Vercel's edge,* no round trip: one firewall rule. POST to `/contact` (every Server Action and no-JS post lands there), keyed by IP, 10 in 10 minutes, then 429.
+  - *Inside `submit_demo_request`,* in the round trip the insert makes anyway:
+    - the same phone again within 24 hours is taken as already received: no second row, no second email (this also absorbs double submits);
+    - more than 30 rows in an hour answers "busy", which protects against a distributed flood.
+  - **No IP address is stored.** One goes to Cloudflare's `siteverify` only.
+- **D41. CSP:**
+  - Script policy `'self' 'unsafe-inline' https://challenges.cloudflare.com`, plus every other directive (below).
+  - Experimental SRI is tried in 8a and adopted only if every page and interaction runs with zero violations. A hash for the head script means nothing beside `'unsafe-inline'`, which hashes switch off, so it comes with SRI or not at all.
+  - No nonces.
+- **D42. Preview deployments:** the form shows with Cloudflare's always-pass test keys and a dry-run store. It validates and checks the token, then stores nothing and sends nothing, and its success panel says "Preview: nothing was sent". Only Production stores.
+- **D43. Retention:**
+  - A request is deleted 6 months after it arrives.
+  - It goes sooner when Latha closes it, or deletes it on a parent's request.
+  - When it becomes a student, it is deleted once the student's account exists in the portal.
+  - A nightly Supabase Cron job does the deleting.
+  - The legal reviewer confirms the period (questions below).
+- **D44. Turnstile:**
+  - The *Invisible* widget: no box, so no layout shift.
+  - Its script is loaded on the first focus or tap inside the form, never before `load`.
+  - Its action is `book_demo`, and the server checks the action and the hostname.
+  - The privacy notice names it as the spam check (8c).
+- **D45. Success words:** "Thank you, {first name}! We'll be in touch on the number you gave us to arrange your free demo." No reply time until the reply hours are confirmed (they are gated, 7c). Run through the deny-list.
+- **D46. Vercel plan:** Vercel's terms limit Hobby to personal, non-commercial use, and an academy's booking site is commercial. Move the project to Pro before launch (Phase 10). This is your call; it does not change the code. **Deferred to Phase 10:** not needed to build or test Phase 8.
+- **D47. One schema, `zod/mini`:** the same file validates on the server and, after the first interaction, in the browser (a lazy chunk). Without JS the browser's own `required` and `pattern` checks stand in. The server's check is the only one that counts.
+- **D48. `/contact`'s document budget:** 17 KB gz (from 15). The form's words and CSS are in the page twice (HTML and page data), as the FAQ's are (18 KB). Measured in 8c; if it fits in 15 KB, the budget stays 15 KB.
+
+### The form
+
+| Field | Input | Required | Why it is asked |
+|---|---|---|---|
+| Your name | `text`, `autocomplete="name"`, 2–60 characters, any script (a letter required; digits, `<`, `>` and links refused) | Yes | To greet the parent when Latha replies |
+| Mobile number | `tel`, `inputmode="tel"`, `autocomplete="tel-national"`; hint "10 digits; we'll reply on WhatsApp or call" | Yes | The only way the academy replies; a mobile, so WhatsApp works |
+| Your child's age | `<select>` of bands (D36) | Yes | To suggest a batch and a level for the demo |
+| Best time to reach you | Radios: morning, afternoon, evening, any time | No | So the reply comes when the parent can answer; Latha teaches in the day |
+| Consent | A checkbox, not ticked (wording below) | Yes | Explicit consent, recorded (below) |
+| *(honeypot)* | A text field off screen, `tabindex="-1"`, `autocomplete="off"`, its wrapper `aria-hidden` | Must be empty | Catches bots that fill every field |
+
+- **Labels always visible,** 52px inputs (DESIGN.md §Forms), on the navy panel with ivory inputs and navy text.
+- **One message line per field, reserved:** it holds the hint until there is an error, which then takes the same line, so an error never moves the form (CLS 0). Each input names it with `aria-describedby` and sets `aria-invalid` when it fails.
+- **On a failed submit:** focus moves to the first field in error, and a polite live region says how many fields need a look.
+- **Submitting:** the button shows "Sending…" and is disabled while pending.
+
+### Consent, and the DPDP Act
+
+- **The box:** "I'm this child's parent or guardian, and I agree to Magical Minds Abacus Academy using these details to arrange a free demo class, as the [privacy notice](/privacy) explains." The link opens in a new tab with the new-tab hint, so a half-filled form is not lost.
+- **What is recorded with each request:**
+  - `consented_at`: the server's time, not the browser's;
+  - `privacy_version`: a version string in `content/legal.ts`;
+  - `consent_version`: the same for the box's words.
+  - A unit test pins a hash of the privacy text and the box's words to those versions, so a wording change without a new version fails the build.
+- **No form without the notice:** the form is open only while `/privacy` is published (Launch gating, below).
+
+**Questions for the legal reviewer** (questions, not legal advice; the Rules' dates and exemptions are as reported in November 2025 and need confirming):
+
+1. Is a child's age band, sent by a parent with the parent's own name and number but no child's name, "personal data of a child" under the Act? If so, is the parent's ticked declaration ("I'm this child's parent or guardian") enough as **verifiable** parental consent at the enquiry stage? Rule 10 lets a fiduciary rely on details the parent provides voluntarily. Or is more needed, for example a check that the parent is an adult?
+2. Rule 10 is reported to apply from about 13 May 2027, 18 months after the Rules were notified on 13–14 November 2025. Should the site meet it from launch? (The plan assumes yes.)
+3. Does the Rules' exemption for educational institutions cover a private online abacus academy, and for which purposes?
+4. Does the notice (Section 5) need to be shown at the form itself, beside the link to `/privacy`? Must it be offered in other languages of the Eighth Schedule on request?
+5. Is the consent record (time, privacy version, consent wording version, no IP) enough evidence? How long should that record be kept after the request itself is deleted?
+6. What retention period is right for a request that did not become a student (D43 proposes 6 months)?
+7. The processors: Supabase (the portal project's region: please confirm), Cloudflare (Turnstile sees the IP address and browser signals), Vercel (hosting and logs) and the email provider. Does the notice need to name each, and are data processing agreements expected?
+8. Who is the Data Fiduciary (the legal name and address), and who is the grievance contact?
+9. Withdrawing consent and deletion are by WhatsApp or email to the academy. Is that "as easy as giving it"?
+10. If a breach happens, what must a one-teacher academy do (the Board and each family; Rule 7's timelines)?
+11. May the academy contact a family later about anything else, or only about this demo? The plan's consent covers the demo only.
+
+### Storage (D37): `demo_requests` in the portal's project
+
+| Column | Type | Note |
+|---|---|---|
+| `id` | `uuid` | Default `gen_random_uuid()` |
+| `created_at` | `timestamptz` | Default `now()` |
+| `parent_name` | `text` | Checked 2–60 characters |
+| `phone` | `text` | `+91` and 10 digits, checked |
+| `child_age_band` | `text` | One of D36's bands, checked |
+| `best_time` | `text`, null | One of four, checked |
+| `consented_at` | `timestamptz` | The server's time |
+| `privacy_version`, `consent_version` | `text` | Above |
+| `verified` | `boolean` | Turnstile passed (D39) |
+| `status` | `text` | `new`, `contacted` or `closed`; Latha sets it in the portal |
+| `contacted_at`, `closed_at` | `timestamptz`, null | For retention |
+
+- **Access:**
+  - RLS is on. `anon` and `authenticated` have no table privileges. Admins (`is_admin()`) may select, update status, and delete.
+  - `submit_demo_request(p_secret, p_parent_name, p_phone, p_child_age_band, p_best_time, p_privacy_version, p_consent_version, p_verified)` is `security definer` with `set search_path = ''`. Execute is granted to `anon` only and revoked from `public`.
+  - The function compares `p_secret`'s SHA-256 with a hash in Vault, applies D40's per-phone and hourly limits, inserts, and returns `stored`, `duplicate` or `busy`. It returns no row and no id.
+- **The website calls it with a plain `fetch`** (`POST {SUPABASE_URL}/rest/v1/rpc/submit_demo_request`, `apikey` set to the publishable key, a 5 s timeout). There is no Supabase client library in the site.
+- **Retention:** a nightly Supabase Cron job (the portal's pattern, `homework_cleanup_schedule`) deletes requests by D43's rules.
+- **The SQL** is drafted in 8b as `docs/portal/demo-requests.sql`, with the portal's header style ("Run by hand in the Supabase SQL Editor", what it adds, by-hand steps). You apply it in the portal repo.
+- **The portal's "Demo requests" admin page** (list, mark contacted, close, delete) is portal work, outside this repo: specified in the SQL file's header.
+
+### The Server Action (`app/(pages)/contact/actions.ts`, `bookDemo(prev, formData)`)
+
+1. **Closed?** If the form is not open (Launch gating), answer `closed` and store nothing. This is checked at run time as well as at render.
+2. **Read the fields as strings,** each capped in length before parsing. A `File` where a string should be is refused.
+3. **Honeypot filled:** answer as if sent (`sent`), store nothing, log `honeypot`.
+4. **Validate with the shared schema.** On failure, answer `invalid` with each field's message and the typed values (the honeypot is never echoed back). Without JS the page re-renders with them.
+5. **Turnstile.** With a token, call `siteverify` with the secret, the token, the IP and an idempotency key, and check `success`, `action === "book_demo"` and the hostname. On failure, answer `check-failed`. A Cloudflare timeout answers `try-again` (fail closed). Without a token, `verified = false` (D39).
+6. **Store** through the store for this environment (`supabase`, `dry-run` or `file`): `stored` and `duplicate` answer `sent`; `busy` and errors answer `try-again`, with WhatsApp offered once published.
+7. **Only on `stored`,** `after(() => notify(…))`. The lead is already stored, so a failed email is logged (`notify-failed`) and does not undo it.
+8. **Nothing personal in logs:** one line per submission, `{ event: "demo_request", outcome, verified }`. No name, phone, age, IP or token appears in any log, error or thrown message, and every throw is caught.
+9. **The returned state** is a small discriminated union: `idle | invalid | check-failed | try-again | closed | sent(firstName)`. It never includes a database row.
+
+Next's own protections stay on: the Origin check against Host, and the 1 MB body limit, lowered to 16 KB. After a deploy, an open page may call an action ID that no longer exists. The client shows "try again" for that, with no stack trace.
+
+### In the browser (progressive enhancement)
+
+- **Server-rendered:** the form's words, labels, inputs, hints, the consent box and the button are server components. Without JS they post to the Server Action. Native `required`, `pattern` and `maxlength` checks apply, and the result page shows the server's errors with the typed values kept, or the thank-you.
+- **The client island** (`BookDemoForm`): the `<form>` with `useActionState`, plus tiny field parts that read its state from context (each message line, `aria-invalid`, the button's pending label). After hydration it sets `noValidate`, so its own messages replace the browser's. Budget: ≤ 3 KB gz before `load`.
+- **Lazy, on the first focus or tap in the form:**
+  - the schema chunk: validation on blur and on submit;
+  - Turnstile's `api.js`: explicit render, Invisible, `action: "book_demo"`.
+  - If the parent submits before the token is ready, the button says "Checking…" and the form submits when the token arrives. After 15 s it gives up and shows a friendly error.
+  - An expired token (300 s) is refreshed.
+- **On `sent`:**
+  - the panel swaps to the thank-you, in the same reserved height;
+  - focus goes to its heading (`tabIndex=-1`);
+  - a star burst plays: `lib/journey/burst.ts`'s flights as Web Animations, from a lazy chunk, none under reduced motion, as the Journey's and the game's do;
+  - without JS, the server-rendered thank-you shows without the burst.
+- **Double submit:** the button is disabled while pending, the token is single-use, and the per-phone rule (D40) makes a repeat a no-op.
+
+### Secrets and environment
+
+| Variable | Kind | Where it is used | Vercel |
+|---|---|---|---|
+| `TURNSTILE_SITE_KEY` | Public by design, but not `NEXT_PUBLIC_` | Rendered into `/contact`'s HTML as a prop | Production: real; Preview and Development: Cloudflare's test key |
+| `TURNSTILE_SECRET_KEY` | **Secret** | `siteverify` | Production: real, *Sensitive*; Preview: Cloudflare's always-pass test secret |
+| `SUPABASE_URL` | Server-only | The store | Production only |
+| `SUPABASE_PUBLISHABLE_KEY` | Server-only (publishable, but it needs no wider exposure) | The store's `apikey` | Production only |
+| `DEMO_SUBMIT_SECRET` | **Secret** (32 random bytes, base64) | The store; Vault holds its hash | Production only, *Sensitive* |
+| `RESEND_API_KEY` | **Secret** | The notification | Production only, *Sensitive* |
+| `DEMO_NOTIFY_TO` | Server-only (an email address is personal data) | The notification | Production only |
+| `DEMO_NOTIFY_FROM` | Server-only | The notification's sender | Production only |
+
+- **`lib/env/demo-env.ts`** is `server-only`, in the `public-env.ts` pattern:
+  - one Zod parse listing every problem at once;
+  - production (`VERCEL_ENV=production`) refuses Cloudflare's test keys, and refuses a partial set of variables at build time;
+  - no variables at all means the form is closed.
+- **Nothing new is `NEXT_PUBLIC_`.** The site key reaches the page as a prop, as the portal URL does.
+- **Setting them on Vercel:** Project → Settings → Environment Variables, scoped per environment, secrets marked *Sensitive* (unreadable once saved), or `vercel env add NAME production`. A redeploy picks them up, and the prerendered `/contact` is rebuilt with the form open. `.env.example` lists the names with test-key values only.
+- **The bundle scan** (`npm run check:secrets`, run in the gate after `build:e2e`): `build:e2e` sets each secret to a sentinel (`sentinel-turnstile-secret-…` and so on), and the scan fails if any sentinel appears in `.next/static`, a prerendered page or its RSC data. The production scan also fails on Cloudflare's public test site keys (`1x00000000000000000000AA` and the others) as stand-in markers.
+
+### Security headers and CSP (8a, before the form)
+
+Set for every route in `next.config.ts` `headers()`. The policy is built by `lib/security/headers.ts`, a pure function with tests.
+
+```
+Content-Security-Policy:
+  default-src 'self';
+  script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com   (+ 'unsafe-eval' in dev only);
+  style-src 'self' 'unsafe-inline';         (PageStyle's inline <style> and style attributes)
+  img-src 'self' data: blob:;  font-src 'self';  connect-src 'self';
+  frame-src https://challenges.cloudflare.com;
+  object-src 'none';  base-uri 'self';  form-action 'self';  frame-ancestors 'none';
+  manifest-src 'self';  upgrade-insecure-requests
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+X-Frame-Options: DENY
+Cross-Origin-Opener-Policy: same-origin
+Strict-Transport-Security: max-age=63072000; includeSubDomains   (preload once the domain is final)
+```
+
+- **Previews only:** `https://vercel.live` is added to `script-src`, `connect-src` and `frame-src`, for Vercel's preview toolbar (read from `VERCEL_ENV` at build).
+- **Turned off:** `poweredByHeader: false`.
+- **The SRI spike (D41):** in 8a, `experimental.sri` with a policy without `'unsafe-inline'` and the head script's hash. Adopted only if the violation sweep is clean. The head script's hash is pinned by a unit test either way.
+- **Phase 10's headers and CSP items move here.**
+
+### Launch gating
+
+- **When the form is open:** `demoFormState()` (server-only) is `open` only when `/privacy` is published (D32's gate) **and** `demo-env` is complete and valid for this environment:
+  - Production needs real keys, the Supabase store and the notification;
+  - Preview gets the dry-run store;
+  - a placeholder build (`build:e2e`) gets the file store and fake Turnstile.
+  - It is read at render, so the prerendered page carries the form or not, and again in the action.
+- **Until then:** `/contact` shows 7c's slot unchanged, at 7c's height: "Message us on WhatsApp to book a free demo" when WhatsApp is published, otherwise the honest line. `data-demo-slot` is `form`, `whatsapp` or `fallback`.
+- **`check:launch`** adds a blocker: `/contact` must carry `data-demo-slot="form"`. That is proof the production build had `/privacy` published and the form's variables set. The existing blockers stay (`/privacy` and `/terms` published, not drafts; a direct channel).
+- **A plain `build:published`** lists the blocker and passes, as now.
+
+### Budgets
+
+| Item | Budget |
+|---|---|
+| JS before `load`, `/contact` (375px, returning visit) | The inner-page cap (203.2 KB) + the island ≤ 3 KB gz, reported; every other page unchanged |
+| The schema chunk | ≤ 6 KB gz, after the first interaction only |
+| The success chunk (the burst) | ≤ 2 KB gz, on `sent` only |
+| Turnstile's `api.js` | Never before `load`; only after a focus or tap in the form |
+| `/contact` document | ≤ 17 KB gz (D48) |
+| CLS | 0 in the slot: landing on `/contact#book-demo`, typing, errors appearing, the thank-you. `--demo-slot-min` set from the form at 375, 1024 and 1440 |
+| Lighthouse mobile, `/contact` | ≥ 95 in all four categories, 3 rounds, first and returning visit, form open (placeholder build) and closed (production) |
+| Long tasks at 4× CPU | None over 50 ms: the first focus (the schema and Turnstile arriving), typing, submitting, the thank-you |
+
+### Tests
+
+- **Vitest:**
+  - `src/lib` stays at 100%.
+  - *The schema:* names in several scripts, trimmed, refused with links or digits; the phone's forms (`+91 98765-43210`, `098…`, `91…`, spaces, a landline, 9 or 11 digits, letters) and its normal form; each age band and anything else; best time optional; consent required.
+  - *The versions:* the privacy and consent hashes pinned to their versions.
+  - *`demo-env`:* each environment; test keys refused in production; a partial set refused; none means closed.
+  - *`demoFormState`:* every mix of privacy published and env valid.
+  - *Turnstile:* the request's fields; success, a wrong action or hostname, expired, duplicate, a timeout.
+  - *The stores:* the RPC request (URL, headers, body, timeout) and each answer; the dry-run and file stores.
+  - *The notification:* the body has no phone number (D38) and is escaped.
+  - *The headers:* every directive per environment; `vercel.live` on Preview only; the head script's hash.
+  - *The action, with Turnstile, the store, `after()` and the env mocked:* each step's outcome above; a `console` spy that fails on any field value in any log line; the state's shape.
+  - *The words:* the form's words and the thank-you through the deny-list (`confirmed-copy.test.ts`).
+  - *The scan's new cases:* the launch proof, the test keys and the sentinels.
+- **Playwright** (`demo-form.spec.ts` at 375, 1024 and 1440, against `build:e2e`; the browser's Turnstile is stubbed by `page.route` and the server's verifier is the fake, so there is no network):
+  - fill and submit, then read the file store: one row, normalised;
+  - keyboard only: Tab order, Space on the box, Enter submits, focus to the first error, then to the thank-you;
+  - client errors on blur and on submit, server errors when the client checks are bypassed, `aria-describedby` and `aria-invalid`;
+  - without JS (`javaScriptEnabled: false`): errors with the values kept, and a stored, unverified submission;
+  - a double click and a resubmit give one row;
+  - the closed slot in a build without config;
+  - axe on the empty form, with errors, and on the thank-you;
+  - CLS on landing, typing, errors and the thank-you;
+  - no schema chunk and no Turnstile request before the first interaction;
+  - screenshots in `screenshots/phase-8c/` (empty, errors, sending, the thank-you, at each width).
+- **Also:**
+  - `headers.spec.ts` (8a): every route's headers, and a sweep that fails on any `securitypolicyviolation` through home's hero, Journey and game, the gallery's viewer, the FAQ and the form.
+  - `budgets.spec.ts`: the island and the chunks.
+  - `published-pages.spec.ts`: a production build without config shows the closed slot and no form.
+  - The Lighthouse runs above.
+  - An optional live test against Cloudflare's real test keys, skipped unless `E2E_LIVE_TURNSTILE=1`.
+
+### Files
+
+| File | Action | Part |
+|---|---|---|
+| `next.config.ts` (headers, `poweredByHeader`), `lib/security/headers.ts` (+test) | UPDATE, NEW | 8a |
+| `tests/e2e/headers.spec.ts` | NEW | 8a |
+| `lib/demo/schema.ts`, `phone.ts`, `consent.ts` (+tests); `content/demo-form.ts` (labels, hints, errors, consent, thank-you) | NEW | 8b |
+| `lib/env/demo-env.ts`, `parse-demo-env.ts` (+tests); `lib/demo/form-state.ts` (+test) | NEW | 8b |
+| `lib/demo/turnstile.ts`, `store.ts` (interface), `store-supabase.ts`, `store-dry-run.ts`, `store-file.ts`, `notify.ts`, `log.ts` (+tests) | NEW | 8b |
+| `app/(pages)/contact/actions.ts` (+test) | NEW | 8b |
+| `scripts/check-published-build.mjs` (+test): the launch proof, the test keys; `scripts/check-secrets.mjs`; `package.json` (`check:secrets`, `build:e2e`'s sentinels, `gate`) | UPDATE, NEW | 8b |
+| `docs/portal/demo-requests.sql` (the migration, with its by-hand steps) | NEW | 8b |
+| `pages/contact/DemoSlot.tsx`, `contact-css.ts` | UPDATE | 8c |
+| `components/forms/BookDemoForm.tsx` (client island), `FormFields.tsx` (server), `FieldMessage.tsx`, `SubmitButton.tsx`, `ThankYou.tsx`; `forms/live/form-live.ts` (schema and Turnstile, lazy), `forms/live/thank-you-burst.ts` (lazy) | NEW | 8c |
+| `content/legal.ts` (the privacy draft: the fields, Cloudflare, Supabase, the email service, the versions; retention stays PLACEHOLDER until D43 is confirmed) | UPDATE | 8c |
+| `tests/e2e/demo-form.spec.ts`; `budgets`, `published-pages`, `screens`, `inner-sections` | NEW, UPDATE | 8c |
+| `.env.example`; `DESIGN.md` §Forms; `docs/PLAN.md` | UPDATE | each part |
+
+**Patterns to mirror:**
+
+| Area | Where it already exists | The pattern |
+|---|---|---|
+| Env | `lib/env/public-env.ts`, `parse-public-env.ts` | `server-only` reader plus a pure parser; every problem listed at once; strict in production |
+| Gating | `lib/content/site-content.ts`, `publish.ts` | Server-only gates applied once; client components get plain props |
+| Lazy client code | `pages/gallery/GalleryLoader.tsx`, `live/lightbox.ts` | A tiny island that imports its chunk on demand; `reportError` on failure, then a working fallback |
+| Inline section CSS | `PageStyle`, `contact-css.ts` | Flat CSS in `@layer components`, in the page twice, so kept short |
+| Star burst | `lib/journey/burst.ts`, `journey/live/star-burst.ts` | Flights computed first, played as Web Animations, none under reduced motion |
+| Errors and logging | None on the server yet | New: an outcome code per submission, nothing personal; the client follows the island's `reportError` |
+| Tests | `src/lib/**/x.test.ts`; `tests/unit/*.test.tsx` (jsdom); `tests/e2e/*.spec.ts` with `fixtures`, `helpers`, `budgets` | As they are |
+
+### Parts (each: gate → Lighthouse → reviews, a security review for all three → "as built" → commit after your OK)
+
+- **8a: security headers and the CSP,** site-wide, before any form: the header builder and its tests, `headers()`, the SRI spike, `headers.spec.ts` with the violation sweep, and Lighthouse on home and `/contact` (Best practices reads the headers). Commit: `feat: phase 8a security headers and content security policy`
+- **8b: the request pipeline, server side:** the schema, phone and consent versions, `demo-env` and the form's state, Turnstile, the stores, the notification, logging and the action; the launch proof and the secrets scan; the portal SQL draft. The page does not change yet: the slot stays 7c's. Commit: `feat: phase 8b demo request action, storage and launch gate`
+- **8c: the form in the slot:** the island, the server-rendered fields, the lazy schema and Turnstile, the thank-you and its burst, no JS, the slot's sizes, the privacy draft's new lines, `DESIGN.md`, e2e, budgets, screenshots and Lighthouse. Commit: `feat: phase 8c book-a-demo form on contact`
+
+8b and 8c are built and tested without your accounts, using the file store, the fakes and Cloudflare's test keys. The Supabase store is first exercised for real on a preview with Production-like variables after your setup (below), and finally in Phase 10.
+
+### What you set up (outside this repo)
+
+1. **Cloudflare:** a Turnstile widget, *Invisible*, for the production hostname only (development and previews use Cloudflare's test keys). Its site key and secret go to Vercel Production.
+2. **Supabase (the portal's project):**
+   - Run `docs/portal/demo-requests.sql` in the SQL Editor: the table, RLS, the function, the grants, the retention job, and the website secret's hash in Vault.
+   - Confirm the project's region for the privacy notice.
+   - Build the portal's "Demo requests" admin page.
+3. **An email provider (Resend recommended):**
+   - An account under the academy's address, and an API key.
+   - Until the domain exists, Resend's test sender can only mail the account's own address, which is the notification's recipient anyway.
+   - Add the domain's SPF and DKIM records when it exists.
+4. **Vercel:**
+   - The variables above, per environment.
+   - One firewall rule: rate-limit POST `/contact` by IP, 10 per 10 minutes, deny with 429.
+   - The plan decision (D46).
+5. **The legal review** of `/privacy` with the questions above, the legal name, address and grievance contact, then publish it (`content/legal.ts`).
+
+### Risks
+
+| Risk | Level | Mitigation |
+|---|---|---|
+| A lead is lost (storage down, timeout) | HIGH | "Sent" only after `stored` or `duplicate`; otherwise a friendly error and WhatsApp; the email after storing, never instead of it |
+| Personal data in logs (Vercel function logs, thrown errors) | HIGH | Outcome codes only; every throw caught; a unit test that spies on `console`; reviewed in 8b |
+| The website's key reaches more of the portal's data | HIGH | D37: the publishable key plus a narrow function; no table rights for `anon`; the portal's secret key never leaves the portal |
+| No-JS posts carry spam past Turnstile | MEDIUM | Honeypot, edge limit, per-phone and hourly limits, `verified = false`; switch D39 if it happens |
+| The CSP breaks something (3D, game, Lenis, Turnstile, Vercel's toolbar) | MEDIUM | The violation sweep in 8a over every page and interaction; preview-only allowances |
+| The no-JS action render with a static shell (`cacheComponents`) behaves unexpectedly | MEDIUM | Proved first in 8b with a no-JS e2e test before the rest is built |
+| A deploy changes the action ID under an open page | LOW | "Try again" in the client; the form keeps its values |
+| `/contact`'s JS or document over budget | MEDIUM | Server-rendered words; an island of ≤ 3 KB; lazy schema and Turnstile; D48 |
+| Turnstile unreachable or slow on a phone network | LOW | 15 s limit, then a friendly error and WhatsApp |
+| Email not delivered (no domain yet) | MEDIUM | The request is stored regardless; the portal page is the source; DNS at Phase 10 |
+| Vercel Hobby terms (commercial use) | MEDIUM | D46: Pro before launch |
+| DPDP: verifiable parental consent | MEDIUM | The form is gated on the published notice; the reviewer's answers before launch; minimal data (D34, D36) |
+| Test keys or a dry-run store reaching Production | MEDIUM | Production refuses them in `demo-env`; the scan's markers; `check:launch` |
+
+### Content wanted
+
+1. The consent and thank-you words approved, and the age bands (D36) confirmed.
+2. The privacy notice's open lines (7c's item 6), plus the processors and the retention period (D43).
+3. The reply hours, if the thank-you should promise a time.
+
+### 8a as built (2026-12-23, not committed)
+
+Every response carries the security headers and the CSP, built by `src/lib/security/headers.ts` (a pure module, imported by `next.config.ts`) for the build's target: local and production, Vercel preview, or `next dev`. Every e2e test now fails if its page breaks the CSP. Turnstile's origin is already allowed, for 8c.
+
+**The headers, in production** (and on a local `next start`):
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| `X-Frame-Options` | `DENY` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Strict-Transport-Security` | `max-age=63072000` |
+| `X-Powered-By` | Not sent (`poweredByHeader: false`) |
+
+**On a Vercel preview** (`VERCEL_ENV=preview` at build time), two differences, both for the Vercel Toolbar:
+- The CSP adds the sources from Vercel's "Using a Content Security Policy" table: `https://vercel.live` to `script-src`, `style-src`, `img-src`, `font-src`, `connect-src` and `frame-src`; also `https://vercel.com` to `img-src`, `https://assets.vercel.com` to `font-src` and `wss://ws-us3.pusher.com` to `connect-src`.
+- `Cross-Origin-Opener-Policy: same-origin-allow-popups`, so a window the toolbar opens to sign in keeps its link to the page. Not verified: no preview has carried these headers yet (see "Checking a deployment" below).
+
+**In `next dev`:** `'unsafe-eval'` is added to `script-src` (React rebuilds server error stacks with it; Next's CSP guide), and `upgrade-insecure-requests` is left out (Safari upgrades `http://localhost` too; Chromium does not, measured).
+
+**The SRI spike (D41): not adopted.**
+
+| Variant | Result |
+|---|---|
+| `experimental.sri` (sha256) with `'unsafe-inline'` removed from `script-src`, as Next's SRI example | **Every page breaks.** Each page carries 21 to 53 inline scripts (home 53, FAQ 28, About 25, Contact 22, Gallery 21): Next's streamed page data (`self.__next_f.push(…)`) and the head script. SRI covers `<script src>` only, so every inline script is blocked and no page hydrates (the page sweep: 52 violations on home, and `waitForReady` never met). A hash per inline script would be a different list on every page and every build |
+| `experimental.sri` with the policy unchanged (`'unsafe-inline'` kept) | Nothing breaks: the CSP spec, the key interactions and the budgets, 525 passed. But `integrity` lands on 6 of the home page's 14 `<script src>`, and on none of the chunks loaded later (no hash manifest reaches the client). Each document grows by about 350 B gz (gzip -6: home 37,317 → 37,670 B, Contact 13,531 → 13,888 B), which `/contact`'s budget can ill spare before the form. The scripts come from the same server as the page that names them, so it adds no protection, and it is experimental |
+
+So `script-src` keeps `'unsafe-inline'`, as Next documents for a site without nonces, and nonces stay out because they would make every page dynamic. The head script's hash is not pinned: no policy uses it (a hash beside `'unsafe-inline'` switches `'unsafe-inline'` off, and the strict policy needs every inline script hashed, not one). So the CSP does not stop an inline script someone manages to inject: React's escaping of everything it renders stays the defence against that. What the policy still does to such a script: it can load nothing from another origin, send nothing to another origin, frame nothing but Turnstile, and post no form off the site; `base-uri` and `object-src` are closed; and no other site can frame the pages.
+
+**The CSP guard, on every e2e test** (`tests/e2e/fixtures.ts`): each page reports every `securitypolicyviolation` event (directive, what was blocked, where) through a Playwright binding, and Chrome's console line for one as a backstop; the test fails if any arrived. `allowCspViolations` turns it off, for the spec that proves it works. So each interaction is checked by the spec that already drives it:
+
+| Interaction | Spec, under the guard |
+|---|---|
+| The loader | `loader.spec.ts`, `loader-screens`, `loader-scrollbars` (first visit) |
+| The 3D hero: intro, taps, keyboard, reduced motion | `hero-live.spec.ts` (WebGL on), `hero.spec.ts`, `hero-fallbacks` |
+| Flash Anzan: a round, a right total and its star burst | `flash-game.spec.ts`, `flash-game-screens` |
+| The Journey: the scroll, the Stars finale, a landing at `/#stars` | `journey-live.spec.ts`, `journey-stars.spec.ts`, `journey.spec.ts`, `journey-desktop`, `journey-seams` |
+| The gallery's viewer: open, step, swipe, close | `gallery.spec.ts` |
+| The mobile menu, and a walk round every page | `layout.spec.ts` |
+| Every page, scrolled to its foot | `security-headers.spec.ts` (new) |
+
+**`tests/e2e/security-headers.spec.ts` (new):**
+- *The headers on every kind of response:* every page (the legal pages and the gallery included, published or 404), a missing page, `robots.txt`, `sitemap.xml`, `/icon.png`, a `/_next/static/` script and the OG image all carry the full set, and no `X-Powered-By`. Run in the published build too.
+- *Every page:* loads, hydrates, scrolls through to its foot and waits for the network to settle, with no violation, at 375, 1024 and 1440px.
+- *The guard works:* an outside script, an outside `fetch` and an outside frame injected into `/about` are each blocked and reported (`script-src-elem`, `connect-src`, `frame-src`); and a page that frames the site gets refused (`frame-ancestors 'none'`).
+
+**Checking a deployment** (`npm run check:headers`, `scripts/check-headers.mjs`, tested in `tests/unit/check-headers.test.ts`): it fetches `/`, `/about`, `/contact`, a missing page, `robots.txt`, `sitemap.xml` and a `/_next/static/` script, and compares each response's headers with `securityHeaders()` for the target; exit 0 when all match, 1 naming the path and header that does not, 2 when it cannot check.
+1. Push the branch; Vercel builds a preview and shows its URL (Deployments).
+2. Previews sit behind Vercel's Deployment Protection, which answers a script with 401 (the check says so). Either:
+   - **In the browser** (signed in to Vercel): open the preview, then DevTools → Network → reload → the first request (the page) → Headers → Response Headers, and compare with the tables above. The Console should show no line that mentions "Content Security Policy".
+   - **With the script:** Project → Settings → Deployment Protection → Protection Bypass for Automation, create the secret, then:
+     ```bash
+     read -rs VERCEL_AUTOMATION_BYPASS_SECRET && export VERCEL_AUTOMATION_BYPASS_SECRET
+     npm run check:headers -- https://<preview>.vercel.app
+     ```
+     (`read -s` keeps the secret out of the shell history; the script sends it as `x-vercel-protection-bypass`.)
+3. The live site, once Phase 10 has a domain: `npm run check:headers -- https://<domain> --target=production`. Run it after every production deploy: the headers are written into the build from `VERCEL_ENV`, so a deployment built as a preview and promoted without a rebuild would carry the preview's policy (and the preview's `Disallow: /` robots rules), and this check fails on it.
+
+The script refuses to send the bypass secret anywhere but https (or localhost), never prints it, and does not follow redirects; a redirect on `/` is reported as such (a wrong address, usually).
+
+Vercel adds headers of its own (`server`, `x-vercel-id`, `x-vercel-cache` and others); the check ignores them. Its default `Strict-Transport-Security` is the same value as the site's.
+
+**Changes from the plan**
+
+| Plan | As built | Why |
+|---|---|---|
+| `Permissions-Policy` with `browsing-topics=()` | Left out | Playwright's Chromium does not know the feature and logs "Unrecognized feature" on every page: 21 tests with a clean-console check failed on it (and nothing else). The site uses none of it |
+| `Strict-Transport-Security: max-age=63072000; includeSubDomains` | `max-age=63072000` (Vercel's default value) | `includeSubDomains` binds every subdomain of the academy's domain to HTTPS, which is a decision for Phase 10 once the domain is known; `preload` with it |
+| `manifest-src 'self'` | Left out | `default-src 'self'` covers it, and the site has no manifest |
+| The head script's hash pinned by a unit test either way | Not pinned | No policy uses it (the SRI spike, above) |
+| `vercel.live` in `script-src`, `connect-src` and `frame-src` on previews | Vercel's whole table (adds `img-src`, `style-src`, `font-src` and Pusher's socket) | Vercel's page lists them all |
+| `Cross-Origin-Opener-Policy: same-origin` | `same-origin`, but `same-origin-allow-popups` on previews | The toolbar's sign-in window (to check on the first preview) |
+| `upgrade-insecure-requests` on every target | Not in `next dev` | Safari would upgrade `http://localhost` |
+| `headers.spec.ts` with a violation sweep through the interactions | The guard in `fixtures.ts`, on every spec; `security-headers.spec.ts` for the headers, the pages and the guard itself | Each interaction is already driven, more thoroughly, by its own spec; a second tour would repeat them |
+| Not planned | `npm run check:headers` | To confirm a deployment's headers (the 8a brief) |
+| Not planned | `tsconfig.json`: `allowImportingTsExtensions` | Node 24 loads `next.config.ts` itself (type stripping), so the config imports `headers.ts` by its full name |
+
+**Security review** (a reviewer on the change, read-only): no critical or high findings. Acted on:
+- *The bypass secret could go to any address given* (MEDIUM): the script now sends it only over https or to localhost, and a test proves it is refused (and not printed) otherwise.
+- *A preview build promoted to production carries the preview's policy* (MEDIUM): the headers are fixed at build time from `VERCEL_ENV`. Written into Phase 10: run `check:headers --target=production` on the live domain after each production deploy (it fails on the preview's values). An unset `VERCEL_ENV` gives the strict policy, so a build anywhere else errs safe.
+- *Gaps in the guard* (MEDIUM): it now settles the page before it asserts, so a report still on its way is counted, and its console pattern also knows Chrome's words for a blocked form post, eval, run and navigation. Left as they are, and said here: pages a test opens itself with `context.newPage()` or as popups are not watched (none of the CSP's concerns happen there today), and a test that answers a request with `page.route(…).fulfill()` serves it without the site's headers (none fulfils a page).
+- *`engines` said Node ≥ 22* (LOW): native `.ts` loading (the config's import, the check script) needs 22.18, so `engines` is now `>=22.18`.
+- *A redirect on `/` read as "no script found"* (LOW): it is now reported as the redirect it is.
+
+Considered and left: dropping `data:` and `blob:` from `img-src` (neither is used by a page today: `next/image` has no blur placeholder here, and the Stars player's `createImageBitmap` is not an image load), but both are in Next's documented policy, which D41 adopted, and an image source cannot run script; `worker-src 'none'` (there are no workers, and it falls back to `script-src`); more names in `Permissions-Policy` (each must be one every Chromium knows, as `browsing-topics` showed). For 8b and 8c: `form-action 'self'` also covers a form's redirects, so the no-JS path must answer on `/contact`, never redirect off the site; Turnstile needs `script-src` and `frame-src` (in place), and `connect-src 'self'` only for its pre-clearance mode.
+
+**Budgets:** headers add no byte to any page or script, and no client code changed; the budgets spec is green on the 8a build.
+
+**Lighthouse mobile** (simulated throttling, 3 rounds each, Lighthouse 13.9.1, Chrome without a GPU, with the live site's robots rules through the measurement proxy of 7a, which passes the headers through):
+
+| Page | Build | First visit | Returning visit |
+|---|---|---|---|
+| `/` | Placeholder | Performance 100, Accessibility 97, Best practices **100**, SEO 100; LCP 0.907–0.914 s (the H1), TBT 0–29 ms, CLS 0.0003 | Performance 100, Accessibility 100, Best practices **96**, SEO 100; LCP 0.907–0.909 s, TBT 1–10 ms, CLS 0 |
+| `/contact` | Placeholder | 100, 100, **100**, 100 in every round; LCP 0.906–0.908 s (the intro), TBT 0, CLS 0 | 100, 100, **100**, 100; LCP 0.906–0.907 s, TBT 0–10 ms, CLS 0 |
+| `/` | Production | Performance 100, Accessibility 96, Best practices **100**, SEO 100; LCP 0.907–0.913 s (the H1), TBT 0, CLS 0.0003 | 100, 100, **96**, 100; LCP 0.907–0.908 s, TBT 0, CLS 0 |
+| `/contact` | Production | 100, 100, **100**, 100 in every round; LCP 0.907 s, TBT 0–8 ms, CLS 0 | 100, 100, **100**, 100; LCP 0.906–0.907 s, TBT 0–21 ms, CLS 0 |
+
+Best practices did not drop: `/contact` 100 as at 7c, home 100 on a first visit and 96 on a returning one as at 6c and 7a (WebGL "no context" errors in Chrome without a GPU, and no source maps in a production build; the console has no CSP line). Home's first-visit Accessibility is 97 on the placeholder build, as before, and 96 on the production build, where it was not measured before; on both the one failing audit is `color-contrast`, axe reading the hero's sub-line partway through its word reveal (as since 6a), which no header can change. Lighthouse's trust-and-safety audits (informative, not scored) now read the headers: *origin isolation* (COOP) and *clickjacking* have no findings; *HSTS* notes no `includeSubDomains` and no `preload` (Phase 10, above); *CSP against XSS* notes `'unsafe-inline'` and the host allowlist (Turnstile), both chosen (above).
+
+**Found while testing, and fixed**
+- *`browsing-topics` in `Permissions-Policy`:* 21 tests with a clean-console check failed on Chromium's "Unrecognized feature" warning (above).
+- *The guard's last look hung tests with scripts off:* its first version waited for one `setTimeout` in the page before asserting, which never fires with JavaScript turned off or the page's clock frozen. 90 tests (every no-JS test, and the loader's screenshots) ran out of time in teardown. It now skips that wait with scripts off (nothing can report through the binding then; Chrome's console line still does), yields through a `MessageChannel` message instead of a timer, and gives up after 250 ms.
+- *A blocked frame is reported by its origin only* (`frame-src blocked https://example.invalid`), not its full address: the canary reads it so.
+
+**Gate** (after the review fixes):
+- Lint and typecheck clean.
+- Unit: 138 files, 2,120 tests; `src/lib` 100% (1,164 statements, 608 branches, 377 functions, 951 lines). New: `src/lib/security/headers.test.ts` (17) and `tests/unit/check-headers.test.ts` (8).
+- `build:published` and its scan: "98 files, 8 pages, hold no stand-in content"; the launch blockers listed as at 7c (no published way to reach the academy; `/privacy` and `/terms` unpublished).
+- Published mode (`E2E_CONTENT=published`), `published-pages`, `seo` and `security-headers`: 94 passed, 26 skipped.
+- `npm run check:headers -- http://localhost:3105 --target=production` on the production build: all seven headers as expected, no `X-Powered-By`.
+- `build:e2e` and the whole suite at 4 workers, every test under the CSP guard: **1,326 passed, 264 skipped, 0 failed** (11.3 min). The first full run, before the review fixes, was the same; the run between them is the one "Found while testing" describes.
+
+**Left for later**
+- *The first preview with these headers:* run the check (above), and look at the Vercel Toolbar there: it should load, and sign in through its window, with no CSP line in the console. Its sources are Vercel's documented ones and the preview's COOP allows its window, but neither has met a real preview yet.
+- *Phase 10:* HSTS `includeSubDomains` and `preload` once the domain is known; `check:headers --target=production` after each production deploy.
+- *8b and 8c:* the no-JS path answers on `/contact` (never a redirect off the site: `form-action 'self'`); Turnstile is already allowed.
 
 ## Phase 9: Mobile, accessibility and performance (Medium)
 
@@ -2228,13 +2668,13 @@ Not changed, on purpose:
 
 ## Phase 10: Deploy to Vercel (Low)
 
-**Files:** security headers (in `next.config.ts` or `vercel.json`); `@vercel/analytics` `<Analytics />` in the root layout; README deploy section.
+**Files:** `@vercel/analytics` `<Analytics />` in the root layout; README deploy section. (Security headers and the CSP moved to Phase 8a.)
 
-**Steps:** link the project (needs the owner's Vercel account and go-ahead); env vars per environment (`NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL`, Turnstile keys, Supabase keys); enable Analytics; attach the domain; Lighthouse on the preview URL; promote.
+**Steps:** link the project (needs the owner's Vercel account and go-ahead); env vars per environment (`NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_SITE_URL`, and Phase 8's form variables); enable Analytics; attach the domain; Lighthouse on the preview URL; `npm run check:headers` on the preview (8a as built, "Checking a deployment"); promote; then `npm run check:headers -- https://<domain> --target=production` after every production deploy, since a preview build promoted without a rebuild carries the preview's headers. Decide HSTS `includeSubDomains` and `preload` once the domain is known (8a kept `max-age` only).
 
-**Also:** add a CSP nonce or hash for the inline head scripts (first-visit loader flag, day/night toggle) so they still run once security headers are on (from the Phase 3 review). Use a hash, not a nonce: a nonce needs dynamic rendering (Next's CSP guide), which the static shells (`cacheComponents`) rule out. Today the only inline head script is `LOADER_HEAD_SCRIPT` in `src/components/loader/loader-script.ts`: allow it with `script-src 'sha256-…'` of that exact string, and recompute the hash whenever the string changes (a unit test that pins it would catch a forgotten update).
+**Also:** the inline head script under a CSP (from the Phase 3 review) moved to Phase 8a, D41: the documented policy without nonces, since a nonce needs dynamic rendering and the static shells (`cacheComponents`) rule that out. A pinned `sha256` for the head script only if experimental SRI is adopted, because a hash switches `'unsafe-inline'` off.
 
-**Also (from 7c): the deploy build must run the stand-in scan and the launch check.** The project's `build` script is a plain `next build`, so a deploy that runs it runs neither. Set the production build command to `npm run build:published && npm run check:launch` (or make `build` do it), and treat `check:launch` as the go-live gate: it fails while `/contact` lists no published WhatsApp number, phone number or email, while `/privacy` or `/terms` is unpublished (production answers 404 for them), and while a published legal page still carries its "Draft, under review" note. Also confirm `robots.txt` on the live host, the lawyer's review of the privacy draft (India's DPDP Act, 2023: verifiable parental consent for a child's details), and security headers and a CSP before Phase 8's form goes into `/contact#book-demo` (clickjacking, the form's origin).
+**Also (from 7c): the deploy build must run the stand-in scan and the launch check.** The project's `build` script is a plain `next build`, so a deploy that runs it runs neither. Set the production build command to `npm run build:published && npm run check:launch` (or make `build` do it), and treat `check:launch` as the go-live gate: it fails while `/contact` lists no published WhatsApp number, phone number or email, while `/privacy` or `/terms` is unpublished (production answers 404 for them), and while a published legal page still carries its "Draft, under review" note. Also confirm `robots.txt` on the live host, the lawyer's review of the privacy draft (India's DPDP Act, 2023: verifiable parental consent for a child's details), and that Phase 8a's security headers and CSP are live (clickjacking, the form's origin).
 
 **Also:** make the Login e2e test work against a preview URL. It currently compares the link with the local env value, so when `E2E_BASE_URL` is set it should read a separate `E2E_EXPECTED_PORTAL_URL` instead (from the Phase 1 review). The production env check is already done in Phase 1.
 

@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { FIRST_VISIT_STORAGE_KEY } from "../../src/components/loader/loader-script";
 
 interface PageOptions {
@@ -15,18 +15,85 @@ interface PageOptions {
    * with WEBGL_ARGS (chromium-args.ts).
    */
   liveAbacus: boolean;
+  /**
+   * Off by default: a test fails if the page breaks the Content Security Policy anywhere (docs/PLAN.md,
+   * Phase 8a). Only the spec that proves the guard works turns it on.
+   */
+  allowCspViolations: boolean;
+}
+
+/** The binding the page reports each `securitypolicyviolation` event through. */
+const CSP_BINDING = "__reportCspViolation";
+
+/** How Chrome words a blocked load, inline code, frame, request or form post in the console, in the page and its frames. */
+const CSP_CONSOLE = /Content Security Policy|Refused to (load|execute|apply|frame|connect|create|send form data|evaluate|run|navigate)/;
+
+/** The longest the guard waits for a last report before it asserts: a test may have frozen the page's clock. */
+const SETTLE_LIMIT_MS = 250;
+
+const violationsByPage = new WeakMap<Page, string[]>();
+
+/** The CSP violations this test's page has reported so far, as short descriptions. */
+export function cspViolationsOf(page: Page): readonly string[] {
+  return violationsByPage.get(page) ?? [];
+}
+
+/**
+ * Records every CSP violation on the page: the event (directive, what was blocked, where), and Chrome's
+ * console line as a backstop for frames. Bindings and init scripts last across navigations.
+ */
+async function watchCspViolations(page: Page): Promise<void> {
+  const violations: string[] = [];
+  violationsByPage.set(page, violations);
+  await page.exposeBinding(CSP_BINDING, (_source, text: string) => {
+    violations.push(text);
+  });
+  await page.addInitScript((binding) => {
+    document.addEventListener(
+      "securitypolicyviolation",
+      (event) => {
+        const report = (window as unknown as Record<string, ((text: string) => void) | undefined>)[binding];
+        const blocked = event.blockedURI || "inline";
+        report?.(`${event.effectiveDirective} blocked ${blocked} (${event.sourceFile}:${event.lineNumber}) on ${location.pathname}`);
+      },
+      true,
+    );
+  }, CSP_BINDING);
+  page.on("console", (message) => {
+    if (CSP_CONSOLE.test(message.text())) violations.push(`console: ${message.text()}`);
+  });
+}
+
+/**
+ * Lets a report still on its way through the binding arrive: one task in the page (a message, which no fake
+ * clock holds back), then a round trip. Capped, and a closed page has nothing left to report.
+ */
+async function settleCspReports(page: Page): Promise<void> {
+  const oneTask = page
+    .evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = () => resolve();
+          channel.port2.postMessage(0);
+        }),
+    )
+    .catch(() => undefined);
+  await Promise.race([oneTask, new Promise((resolve) => setTimeout(resolve, SETTLE_LIMIT_MS))]);
 }
 
 /**
  * `test` for this project: the same as Playwright's, with the first-visit loader and the 3D abacus
- * out of the way unless asked for.
+ * out of the way unless asked for, and a guard that fails any test whose page breaks the CSP.
  */
 export const test = base.extend<PageOptions>({
   firstVisit: [false, { option: true }],
   liveAbacus: [false, { option: true }],
+  allowCspViolations: [false, { option: true }],
   // The second argument is Playwright's "hand the value to the test" callback. It is named `provide`
   // because the usual name, `use`, is mistaken for the React hook by react-hooks/rules-of-hooks.
-  page: async ({ page, firstVisit, liveAbacus }, provide) => {
+  page: async ({ page, firstVisit, liveAbacus, allowCspViolations, javaScriptEnabled }, provide) => {
+    await watchCspViolations(page);
     if (!firstVisit) {
       // Runs before the page's own scripts, so the inline <head> script sees a visitor who has been here already.
       await page.addInitScript((key) => {
@@ -44,6 +111,11 @@ export const test = base.extend<PageOptions>({
       });
     }
     await provide(page);
+    if (!allowCspViolations) {
+      // With scripts off nothing reports through the binding; Chrome's console line still does.
+      if (javaScriptEnabled) await settleCspReports(page);
+      expect(cspViolationsOf(page), "Content Security Policy violations (docs/PLAN.md, Phase 8a)").toEqual([]);
+    }
   },
 });
 

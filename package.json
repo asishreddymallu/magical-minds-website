@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "next dev -p 3001",
@@ -22,6 +22,7 @@
     "build:published": "env -u PLACEHOLDER_CONTENT next build && node scripts/check-published-build.mjs",
     "check:published": "node scripts/check-published-build.mjs",
     "check:launch": "node scripts/check-published-build.mjs --launch",
+    "check:headers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-headers.mjs",
     "build:e2e": "PLACEHOLDER_CONTENT=show next build",
     "gate": "npm run lint && npm run typecheck && npm run test:coverage && npm run build:published && npm run build:e2e && npm run test:e2e"
   },
