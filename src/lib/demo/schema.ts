@@ -1,38 +1,26 @@
 /**
- * The booking form's one schema (docs/PLAN.md, Phase 8, D34–D36, D47), in `zod/mini` so the same file can
- * check the form in the browser after the first interaction (a lazy chunk, Phase 8c). The server's check
- * (src/lib/demo/submit.ts) is the only one that counts. Each failure is a code, not words: the form
- * picks the words from src/content/demo-form.ts, with or without the WhatsApp line (D35).
+ * The booking form's one schema (docs/PLAN.md, Phase 8, D34–D36, D47): the same file checks the form on the
+ * server (src/lib/demo/submit.ts, the only check that counts) and, after the first interaction, in the
+ * browser (the form's lazy chunk, Phase 8c). Each failure is a code, not words: the form picks the words
+ * from src/content/demo-form.ts, with or without the WhatsApp line (D35).
+ *
+ * Plain TypeScript, not `zod/mini` as D47 planned: in Turbopack's chunk `zod/mini` came to 16.9 KB gz (54 KB
+ * raw: the bundler keeps most of its barrel, string formats included) against the chunk's 6 KB budget, and
+ * even a bundler that drops every unused export leaves 6.7 KB. The rules are a handful, each a function here.
  */
-import * as z from "zod/mini";
 import { AGE_BANDS, BEST_TIMES, type AgeBand, type BestTime } from "@/content/demo-form";
+import { CONSENT_VALUE, DEMO_FIELD_ORDER, NAME_LIMITS, type DemoErrorCode, type DemoField, type DemoFormErrors, type DemoFormInput } from "./fields";
 import { normaliseIndianMobile } from "./phone";
 
-/** The form's field names, as the browser posts them. */
-export const DEMO_FIELDS = {
-  name: "name",
-  phone: "phone",
-  age: "age",
-  time: "time",
-  consent: "consent",
-  /** The honeypot (Phase 8, "The form"): off screen, so a person leaves it empty. */
-  // A name no browser or password manager fills on its own (a real parent's request must never land in it).
-  honeypot: "mm_extra",
-  /** The hidden input Turnstile's widget adds to the form. */
-  token: "cf-turnstile-response",
-} as const;
-
-/** The fields a parent fills in. */
-export type DemoField = "name" | "phone" | "age" | "time" | "consent";
-
-/** The consent box's value when it is ticked. */
-export const CONSENT_VALUE = "yes";
-
-/** A name's length, in characters (code points, as the database's `char_length` counts). */
-export const NAME_LIMITS = { min: 2, max: 60 } as const;
-
-/** Why a field needs a look. */
-export type DemoErrorCode = "missing" | "too-short" | "too-long" | "not-a-name" | "not-indian-mobile" | "not-a-choice";
+export {
+  CONSENT_VALUE,
+  DEMO_FIELDS,
+  NAME_LIMITS,
+  type DemoErrorCode,
+  type DemoField,
+  type DemoFormErrors,
+  type DemoFormInput,
+} from "./fields";
 
 /** The codes each field can give: the words for every one are in DEMO_FORM_ERRORS (a test holds them together). */
 export const FIELD_ERROR_CODES: Readonly<Record<DemoField, readonly DemoErrorCode[]>> = {
@@ -42,11 +30,6 @@ export const FIELD_ERROR_CODES: Readonly<Record<DemoField, readonly DemoErrorCod
   time: ["not-a-choice"],
   consent: ["missing"],
 };
-
-const ERROR_CODES: ReadonlySet<string> = new Set(Object.values(FIELD_ERROR_CODES).flat());
-
-/** What the form sends for each field, as text: also what a re-rendered form shows again. */
-export type DemoFormInput = Record<DemoField, string>;
 
 /** Directionality controls and marks that can make a name read differently on screen than it is stored. */
 const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
@@ -77,59 +60,83 @@ export function looksLikeName(name: string): boolean {
 
 const characters = (value: string): number => [...value].length;
 
-const AGE_BAND_VALUES = AGE_BANDS.map((band) => band.value) as [AgeBand, ...AgeBand[]];
-const BEST_TIME_VALUES = BEST_TIMES.map((time) => time.value) as [BestTime, ...BestTime[]];
+const AGE_BAND_VALUES: readonly string[] = AGE_BANDS.map((band) => band.value);
+const BEST_TIME_VALUES: readonly string[] = BEST_TIMES.map((time) => time.value);
 
 /** The stored form of a mobile number (src/lib/demo/phone.ts). */
 const STORED_MOBILE = /^\+91[6-9]\d{9}$/;
 
-const name = z.string().check(
-  z.overwrite(normaliseName),
-  z.minLength(1, { error: "missing" }),
-  z.refine((value) => value === "" || characters(value) >= NAME_LIMITS.min, { error: "too-short" }),
-  z.refine((value) => characters(value) <= NAME_LIMITS.max, { error: "too-long" }),
-  z.refine((value) => value === "" || looksLikeName(value), { error: "not-a-name" }),
-);
-
-const phone = z.string().check(
-  z.trim(),
-  z.minLength(1, { error: "missing" }),
-  z.overwrite((value) => normaliseIndianMobile(value) ?? value),
-  z.refine((value) => value === "" || STORED_MOBILE.test(value), { error: "not-indian-mobile" }),
-);
-
-const time = z.pipe(
-  z.enum(["", ...BEST_TIME_VALUES], { error: "not-a-choice" }),
-  z.transform((value) => (value === "" ? null : value)),
-);
-
-export const demoFormSchema = z.object({
-  name,
-  phone,
-  age: z.enum(AGE_BAND_VALUES, { error: "missing" }),
-  time,
-  consent: z.literal(CONSENT_VALUE, { error: "missing" }),
-});
-
 /** A request the schema has accepted: the name normalised, the phone as `+91XXXXXXXXXX`, no time as null. */
-export type DemoFormData = z.output<typeof demoFormSchema>;
-
-/** Each field that needs a look, with its first code. */
-export type DemoFormErrors = Partial<Record<DemoField, DemoErrorCode>>;
+export interface DemoFormData {
+  name: string;
+  phone: string;
+  age: AgeBand;
+  time: BestTime | null;
+  consent: typeof CONSENT_VALUE;
+}
 
 export type DemoParse = { ok: true; data: DemoFormData } | { ok: false; errors: DemoFormErrors };
 
-function toCode(message: string): DemoErrorCode {
-  return ERROR_CODES.has(message) ? (message as DemoErrorCode) : "missing";
+/** One field's answer: its stored value, or its first problem. */
+type Checked<T> = { ok: true; value: T } | { ok: false; code: DemoErrorCode };
+
+const pass = <T>(value: T): Checked<T> => ({ ok: true, value });
+const fail = (code: DemoErrorCode): Checked<never> => ({ ok: false, code });
+
+/** A field's text; anything else (never sent by the form) reads as nothing. */
+const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+/** The parent's name, normalised: there, at least 2 and at most 60 characters, and a name. */
+function checkName(raw: unknown): Checked<string> {
+  const name = normaliseName(textOf(raw) ?? "");
+  if (name === "") return fail("missing");
+  if (characters(name) < NAME_LIMITS.min) return fail("too-short");
+  if (characters(name) > NAME_LIMITS.max) return fail("too-long");
+  return looksLikeName(name) ? pass(name) : fail("not-a-name");
+}
+
+/** An Indian mobile (D35), in its stored form. */
+function checkPhone(raw: unknown): Checked<string> {
+  const trimmed = (textOf(raw) ?? "").trim();
+  if (trimmed === "") return fail("missing");
+  const phone = normaliseIndianMobile(trimmed) ?? trimmed;
+  return STORED_MOBILE.test(phone) ? pass(phone) : fail("not-indian-mobile");
+}
+
+/** One of the age bands (D36): nothing else counts as an answer. */
+function checkAge(raw: unknown): Checked<AgeBand> {
+  const age = textOf(raw);
+  return age !== null && AGE_BAND_VALUES.includes(age) ? pass(age as AgeBand) : fail("missing");
+}
+
+/** One of the times, or none (optional). */
+function checkTime(raw: unknown): Checked<BestTime | null> {
+  const time = textOf(raw);
+  if (time === "") return pass(null);
+  return time !== null && BEST_TIME_VALUES.includes(time) ? pass(time as BestTime) : fail("not-a-choice");
+}
+
+/** The consent box, ticked. */
+function checkConsent(raw: unknown): Checked<typeof CONSENT_VALUE> {
+  return raw === CONSENT_VALUE ? pass(CONSENT_VALUE) : fail("missing");
 }
 
 /** Checks the form's values: the data, or each field's first problem. */
 export function parseDemoForm(input: DemoFormInput): DemoParse {
-  const result = demoFormSchema.safeParse(input);
-  if (result.success) return { ok: true, data: result.data };
-  // Reversed, so that each field keeps its first issue: a later entry replaces an earlier one.
-  const errors = Object.fromEntries(
-    [...result.error.issues].reverse().map((issue) => [String(issue.path[0]), toCode(issue.message)]),
-  ) as DemoFormErrors;
+  const name = checkName(input.name);
+  const phone = checkPhone(input.phone);
+  const age = checkAge(input.age);
+  const time = checkTime(input.time);
+  const consent = checkConsent(input.consent);
+  if (name.ok && phone.ok && age.ok && time.ok && consent.ok) {
+    return { ok: true, data: { name: name.value, phone: phone.value, age: age.value, time: time.value, consent: consent.value } };
+  }
+  const checked: Record<DemoField, Checked<unknown>> = { name, phone, age, time, consent };
+  const errors: DemoFormErrors = Object.fromEntries(
+    DEMO_FIELD_ORDER.flatMap((field) => {
+      const result = checked[field];
+      return result.ok ? [] : [[field, result.code]];
+    }),
+  );
   return { ok: false, errors };
 }

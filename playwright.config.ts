@@ -10,11 +10,21 @@ loadEnvConfig(process.cwd());
 const PORT = Number(process.env.E2E_PORT ?? 3101);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
-/** The booking form's settings the e2e build was made with (`npm run build:e2e`): the server reads them again at request time. */
-const DEMO_FORM_ENV = parseEnv(readFileSync("tests/e2e/demo-form.env", "utf8")) as Record<string, string>;
+/**
+ * What the e2e build was made with (`npm run build:e2e`): the booking form's settings, and the placeholders
+ * shown. The form's action reads both again when a request comes (src/lib/demo/form-gate.ts), so the server
+ * gets them whatever the shell holds: without PLACEHOLDER_CONTENT the page would show the form and the
+ * action would answer "closed".
+ */
+const DEMO_FORM_ENV = {
+  ...(parseEnv(readFileSync("tests/e2e/demo-form.env", "utf8")) as Record<string, string>),
+  PLACEHOLDER_CONTENT: "show",
+};
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Empties the booking form's local store and outbox, whose hourly limits a run would otherwise carry over.
+  globalSetup: "./tests/e2e/demo-form-setup.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,

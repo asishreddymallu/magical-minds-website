@@ -1,7 +1,8 @@
-import { gzipSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { INNER_PAGE_KEYS, LEGAL_PAGE_KEYS, PAGES, type PageKey } from "../../src/content/pages";
+import { fillForm, gzipBytes, phoneFor, scriptsSoFar, stubTurnstile, submitButton, waitForLive } from "./demo-form-helpers";
 import { expect, test } from "./fixtures";
+import { waitForReady } from "./helpers";
 import { scrollNearJourney } from "./journey-helpers";
 
 /**
@@ -72,14 +73,30 @@ const GALLERY_ISLAND_BUDGET = 0.8 * KB;
 /** The gallery's lightbox (7d), its script and its stylesheet together, asked for after `load`. */
 const LIGHTBOX_BUDGET = 6 * KB;
 
-/** An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its eight level rows, gets more from 7b; the FAQ gets 18 KB, since the academy's real answers will be longer than the drafts' (7c). */
+/** The booking form's island (8c): the one client component of /contact, while the form is open (docs/PLAN.md, Phase 8 budgets). */
+const CONTACT_ISLAND_BUDGET = 3 * KB;
+
+/** The form's lazy chunk (8c): its schema and the code that loads Turnstile, asked for on the first focus or tap in the form. */
+const FORM_LIVE_BUDGET = 6 * KB;
+
+/** The thank-you's star burst (8c), asked for once a request has gone through. */
+const BURST_BUDGET = 2 * KB;
+
+/** The form is open in the placeholder build (npm run build:e2e), and closed in a production build without its settings. */
+const FORM_OPEN = process.env.E2E_CONTENT !== "published";
+
+/**
+ * An inner page's document, HTML and inline RSC payload together (docs/PLAN.md, Phase 7). Programs, with its
+ * eight level rows, gets more from 7b; the FAQ gets 18 KB, since the academy's real answers will be longer than
+ * the drafts' (7c); /contact gets 17 KB once it carries the booking form and its words (8c, D48).
+ */
 const INNER_DOCUMENT_BUDGET: Record<(typeof INNER_PAGE_KEYS)[number] | (typeof LEGAL_PAGE_KEYS)[number], number> = {
   about: 15 * KB,
   programs: 30 * KB,
   competitions: 15 * KB,
   gallery: 15 * KB,
   faq: 18 * KB,
-  contact: 15 * KB,
+  contact: 17 * KB,
   privacy: 15 * KB,
   terms: 15 * KB,
 };
@@ -162,6 +179,25 @@ function expectCompressed(transfers: Transfer[]) {
   for (const transfer of transfers.filter(({ decoded }) => decoded > COMPRESSION_THRESHOLD)) {
     expect(transfer.encoded, `${transfer.path} came uncompressed`).toBeLessThan(transfer.decoded);
   }
+}
+
+/**
+ * Every script /about fetches, before its load and after. Once a page has loaded, Next prefetches the
+ * routes it links to, and /gallery and /contact link to the same ones: there those scripts come from the
+ * cache before `load` (which the gallery's first row of photos holds back), or alongside a dynamic import
+ * just after it. They are not the page's. Motion's layout projection, which the navbar's underline asks
+ * for, is among them. A page's own dynamic imports are named by no prefetch.
+ */
+async function aboutScripts(page: Page): Promise<Set<string>> {
+  await page.goto("/about", { waitUntil: "networkidle" });
+  return new Set(
+    await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => new URL(entry.name).pathname)
+        .filter((path) => path.endsWith(".js")),
+    ),
+  );
 }
 
 test.describe("home page byte budgets (375px, returning visit)", () => {
@@ -280,7 +316,8 @@ test.describe("inner page byte budgets (375px, returning visit)", () => {
 
       expect(scriptsBeforeLoad.length, "the page fetched no scripts before load").toBeGreaterThan(0);
       expectCompressed([...scriptsBeforeLoad, document]);
-      const jsBudget = INNER_JS_BEFORE_LOAD_BUDGET + (key === "gallery" ? GALLERY_ISLAND_BUDGET : 0);
+      const islandBudget = key === "gallery" ? GALLERY_ISLAND_BUDGET : key === "contact" && FORM_OPEN ? CONTACT_ISLAND_BUDGET : 0;
+      const jsBudget = INNER_JS_BEFORE_LOAD_BUDGET + islandBudget;
       expect(scripts, `JS before load is ${kb(scripts)} gz`).toBeLessThanOrEqual(jsBudget);
       expect(document.encoded, `the document is ${kb(document.encoded)} gz`).toBeLessThanOrEqual(documentBudget);
 
@@ -295,34 +332,12 @@ test.describe("the gallery's lightbox (375px, returning visit)", () => {
   test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
   test.skip(process.env.E2E_CONTENT === "published", "The gallery is a stub in production until photos are published");
 
-  /**
-   * Every script /about fetches, before its load and after. Once a page has loaded, Next prefetches the
-   * routes it links to, and /gallery links to the same ones: on /gallery those scripts come from the cache
-   * before its `load` (which the first row's photos hold back), or alongside the viewer's import just after
-   * it. They are not the gallery's. The viewer's own chunk is a dynamic import, which no prefetch names.
-   */
-  async function aboutScripts(page: Page): Promise<Set<string>> {
-    await page.goto("/about", { waitUntil: "networkidle" });
-    return new Set(
-      await page.evaluate(() =>
-        performance
-          .getEntriesByType("resource")
-          .map((entry) => new URL(entry.name).pathname)
-          .filter((path) => path.endsWith(".js")),
-      ),
-    );
-  }
-
   test("the island is all /gallery adds before load, within its own budget", async ({ page }, testInfo) => {
     const about = await aboutScripts(page);
     const { scriptsBeforeLoad } = await transfersOf(page, "/gallery");
     const island = scriptsBeforeLoad.filter(({ path }) => !about.has(path));
-    // `next start` sends a file under COMPRESSION_THRESHOLD as it is, and the island is one. Every budget
-    // here is gzip bytes, so such a file is gzipped here (at the middleware's default level) to compare.
-    const gzipped = await Promise.all(
-      island.map(async ({ path, encoded, decoded }) => (encoded < decoded ? encoded : gzipSync(await (await page.request.get(path)).body()).length)),
-    );
-    const bytes = gzipped.reduce((sum, size) => sum + size, 0);
+    // `next start` sends a file under COMPRESSION_THRESHOLD as it is, and the island is one: gzipBytes gzips it to compare.
+    const bytes = (await gzipBytes(page, island)).reduce((sum, size) => sum + size, 0);
     testInfo.annotations.push({
       type: "gallery island",
       description: `${bytes} B gz (${total(island)} B as next start sends it) in ${island.length} scripts: ${listed(island)}`,
@@ -358,5 +373,65 @@ test.describe("the gallery's lightbox (375px, returning visit)", () => {
 
     expect(chunk.some(({ path }) => path.endsWith(".css")), "its stylesheet comes with it, after load, not in the page's head").toBe(true);
     expect(bytes, `the lightbox is ${kb(bytes)} gz`).toBeLessThanOrEqual(LIGHTBOX_BUDGET);
+  });
+});
+
+test.describe("the booking form's scripts (375px, returning visit)", () => {
+  test.skip(({ isMobile }) => !isMobile, "Measured once, on the phone project");
+  test.skip(!FORM_OPEN, "The form is closed in a production build without its settings");
+
+  test("the form's island is the one script /contact adds before load, within its own budget", async ({ page }, testInfo) => {
+    const about = await aboutScripts(page);
+    const { scriptsBeforeLoad } = await transfersOf(page, "/contact");
+    // Every page links to /contact, so /about's prefetch has fetched the island too: it is found by what it
+    // holds (the error summary's id, BookDemoForm.tsx), and everything else must be a script /about has.
+    const bodies = await Promise.all(scriptsBeforeLoad.map(async ({ path }) => (await page.request.get(path)).text()));
+    const island = scriptsBeforeLoad.filter((_, index) => bodies[index].includes("demo-summary"));
+    const others = scriptsBeforeLoad.filter((script) => !island.includes(script) && !about.has(script.path));
+    const bytes = (await gzipBytes(page, island)).reduce((sum, size) => sum + size, 0);
+    testInfo.annotations.push({ type: "contact island", description: `${bytes} B gz in ${island.length} scripts: ${listed(island)}` });
+
+    expect(island.length, "the form's island is one script").toBe(1);
+    expect(others, "scripts before load that are neither /about's nor the island").toEqual([]);
+    expect(bytes, `the island is ${bytes} B gz`).toBeLessThanOrEqual(CONTACT_ISLAND_BUDGET);
+  });
+
+  test("its check and Turnstile come with the first focus in the form, never before, within their own budget", async ({ page }, testInfo) => {
+    const about = await aboutScripts(page);
+    const cloudflare = await stubTurnstile(page);
+    await page.goto("/contact", { waitUntil: "networkidle" });
+    await waitForReady(page);
+    const settled = new Set((await scriptsSoFar(page)).map(({ path }) => path));
+    expect(cloudflare.requests(), "Turnstile before the first focus").toEqual([]);
+
+    await page.locator("#demo-name").focus();
+    await waitForLive(page);
+    const chunk = (await scriptsSoFar(page)).filter(({ path }) => !settled.has(path) && !about.has(path));
+    const bodies = await Promise.all(chunk.map(async ({ path }) => (await page.request.get(path)).text()));
+    const bytes = (await gzipBytes(page, chunk)).reduce((sum, size) => sum + size, 0);
+    testInfo.annotations.push({ type: "form chunk", description: `${kb(bytes)} gz in ${chunk.length} scripts: ${listed(chunk)}` });
+
+    expect(bodies.some((body) => body.includes("mmTurnstileReady")), "the focus brought the form's chunk").toBe(true);
+    expect(bytes, `the form's chunk is ${kb(bytes)} gz`).toBeLessThanOrEqual(FORM_LIVE_BUDGET);
+  });
+
+  test("the thank-you's burst comes with the thank-you alone, within its own budget", async ({ page }, testInfo) => {
+    const about = await aboutScripts(page);
+    await stubTurnstile(page);
+    await page.goto("/contact", { waitUntil: "networkidle" });
+    await waitForReady(page);
+    await page.locator("#demo-name").focus();
+    await waitForLive(page);
+    const beforeSent = new Set((await scriptsSoFar(page)).map(({ path }) => path));
+
+    await fillForm(page, { name: "Latha Rao", phone: phoneFor(testInfo) });
+    await submitButton(page).click();
+    await expect(page.locator(".demo-thanks .journey-burst").first(), "the star burst").toBeAttached();
+    const burst = (await scriptsSoFar(page)).filter(({ path }) => !beforeSent.has(path) && !about.has(path));
+    const bytes = (await gzipBytes(page, burst)).reduce((sum, size) => sum + size, 0);
+    testInfo.annotations.push({ type: "burst", description: `${bytes} B gz in ${burst.length} scripts: ${listed(burst)}` });
+
+    expect(burst.length, "the thank-you brought the burst").toBeGreaterThan(0);
+    expect(bytes, `the burst is ${bytes} B gz`).toBeLessThanOrEqual(BURST_BUDGET);
   });
 });

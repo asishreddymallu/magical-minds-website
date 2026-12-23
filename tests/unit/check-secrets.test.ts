@@ -45,20 +45,20 @@ describe("scripts/check-secrets.mjs (no secret reaches a browser)", () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("No secret in what the site serves");
     expect(result.stdout).toContain([...SECRET_NAMES].sort().join(", "));
-    expect(result.stdout).not.toContain("Note:");
   });
 
-  it("says when /contact has no form, so no page has rendered with the values", () => {
+  it("fails when /contact has no form (8c), since then no page rendered with the values", () => {
     const result = check(cleanWith({ "server/app/contact.html": '<main data-page="contact"><div data-demo-slot="fallback"></div></main>' }));
 
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("does not show the booking form");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("does not show the booking form");
+    expect(result.stdout).not.toContain("No secret in what the site serves");
   });
 
   it.each(
     SECRET_NAMES.flatMap((name) => [
       [name, "static/chunks/app.js", `const x = "${E2E_ENV[name]}";`],
-      [name, "server/app/contact.html", `<main data-page="contact" data-x="${E2E_ENV[name]}"></main>`],
+      [name, "server/app/contact.html", `<main data-page="contact"><div data-demo-slot="form" data-x="${E2E_ENV[name]}"></div></main>`],
     ]),
   )("fails when %s is in %s, naming both and printing no value", (name, file, text) => {
     const result = check(cleanWith({ [file]: text }));

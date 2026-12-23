@@ -50,13 +50,30 @@ export const DEMO_FORM_FIELDS = {
   phone: {
     label: "Mobile number",
     hint: "10 digits. We'll reply on WhatsApp or call.",
-    /** Added to the hint and to the phone's error when WhatsApp is published (D35). */
-    abroad: "Outside India? Message us on WhatsApp.",
   },
   age: { label: "Your child's age", choose: "Choose an age" },
   time: { legend: "Best time to reach you", optional: "Optional" },
   submit: "Book my free demo",
   sending: "Sending…",
+  /** While the spam check finishes, before the form is sent. */
+  checking: "Checking…",
+  /** The honeypot's label: only a bot that fills every field ever reads it. */
+  honeypot: "Leave this empty",
+} as const;
+
+/**
+ * For a parent outside India (D35), added to the phone's hint and to its error for a number that is not an
+ * Indian mobile, and to the "try again" answer: only when WhatsApp is published. The middle is the link.
+ */
+export const DEMO_FORM_WHATSAPP = {
+  abroad: { before: "Outside India? ", link: "Message us on WhatsApp", after: "." },
+  tryAgain: { before: "Or ", link: "message us on WhatsApp", after: "." },
+} as const;
+
+/** The box over the form after a submission that did not go through: it takes the focus. */
+export const DEMO_FORM_SUMMARY = {
+  /** Over the list of fields that need a look; each item is that field's error, linked to it. */
+  heading: "Almost there. Please check:",
 } as const;
 
 /**
@@ -81,9 +98,9 @@ export const DEMO_FORM_ERRORS = {
 
 /** What the form says after a submission that did not go through, and after one that did (D45). */
 export const DEMO_FORM_OUTCOMES = {
-  checkFailed: "We couldn't finish our spam check. Please send the form again.",
-  tryAgain: "Sorry, something went wrong on our side and your request was not sent. Please try again in a minute.",
-  tryAgainWhatsApp: "Sorry, something went wrong on our side and your request was not sent. Please try again in a minute, or message us on WhatsApp.",
+  // The three the summary says are keyed by the answer's status (src/lib/demo/state.ts).
+  "check-failed": "We couldn't finish our spam check. Please send the form again.",
+  "try-again": "Sorry, something went wrong on our side and your request was not sent. Please try again in a minute.",
   closed: "Booking is not open yet. Please check back soon.",
   sentHeading: "Thank you, {firstName}!",
   sentHeadingNoName: "Thank you!",
@@ -91,3 +108,21 @@ export const DEMO_FORM_OUTCOMES = {
   /** A preview deployment stores nothing and sends nothing (D42). */
   dryRun: "Preview: nothing was sent.",
 } as const;
+
+/**
+ * Every word and choice the form draws, in one object: the page hands it to the form's island
+ * (src/components/pages/contact/BookDemoForm.tsx) as a prop, so the words arrive with the page and not
+ * in its JavaScript.
+ */
+export const DEMO_FORM_COPY = {
+  fields: DEMO_FORM_FIELDS,
+  errors: DEMO_FORM_ERRORS,
+  outcomes: DEMO_FORM_OUTCOMES,
+  summary: DEMO_FORM_SUMMARY,
+  whatsapp: DEMO_FORM_WHATSAPP,
+  consent: CONSENT_BOX,
+  ages: AGE_BANDS,
+  times: BEST_TIMES,
+} as const;
+
+export type DemoFormCopy = typeof DEMO_FORM_COPY;

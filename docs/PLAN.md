@@ -14,7 +14,7 @@
 | 5 | The Journey | done (5a–5d) |
 | 6 | Other home sections | done (6a 388c26c, 6b 939bb69, 6c 062a57f) |
 | 7 | Inner pages | done (7a 231488c, 7b 365dd84, 7c 5c66ae4, 7d 0277845) |
-| 8 | Book-a-demo form | in progress: approved 2026-12-23; 8a 3310390; 8b built 2026-12-23, not committed |
+| 8 | Book-a-demo form | in progress: approved 2026-12-23; 8a 3310390; 8b 97df1a5; 8c built 2026-12-23, not committed |
 | 9 | Mobile, accessibility and performance | pending |
 | 10 | Deploy to Vercel | pending |
 
@@ -2656,7 +2656,7 @@ Best practices did not drop: `/contact` 100 as at 7c, home 100 on a first visit 
 - *Phase 10:* HSTS `includeSubDomains` and `preload` once the domain is known; `check:headers --target=production` after each production deploy.
 - *8b and 8c:* the no-JS path answers on `/contact` (never a redirect off the site: `form-action 'self'`); Turnstile is already allowed.
 
-### 8b as built (2026-12-23, not committed)
+### 8b as built (2026-12-23)
 
 The server side of the booking form: the Server Action and everything behind it (the checks, Turnstile, storage, the email, the logging), the launch proof, the secrets scan, the portal's SQL and the setup checklist. **The page does not change:** `/contact` still shows 7c's slot, and no page imports the action yet (only its test does), so no build carries it until 8c wires the form.
 
@@ -2783,6 +2783,110 @@ A local build never calls Supabase or Resend, whatever is set.
 - The Supabase store and the email, first run for real on a Production-like preview after your setup (SETUP.md §7.3), then in Phase 10.
 - The firewall rule (SETUP.md §6), if the Vercel plan offers rate limiting (D46).
 
+### 8c as built (2026-12-23, not committed)
+
+The booking form, in `/contact`'s slot (`#book-demo`, now `data-demo-slot="form"`), wired to 8b's `bookDemo` through `useActionState`. `/contact` is still static (○). Every word, band and time comes from `src/content/demo-form.ts`, handed to the island as a prop, so none of it is in the island's JavaScript.
+
+**What a parent sees** (DESIGN.md §8, as built):
+- Four questions: their name, an Indian mobile (the hint ends "Outside India? Message us on WhatsApp.", once a WhatsApp number is published: D35), the child's age band (a select of the D36 bands), and the best time to reach them (four radios, marked "(Optional)"); then the consent box, whose words link to `/privacy` in a new tab that says so; then "Book my free demo".
+- Ivory inputs, white labels, navy panel; the slot's heading in Outfit, the form in Nunito Sans (it sets no font of its own); two columns from 768px, one below. The checkboxes and radios are 24px, the radio labels 44px tall.
+- Under each field, one reserved line: its hint, or its error in gold, bold, in the same place, with a red border on the field. An empty field the parent only passed through says nothing until the form is sent.
+- A failed send: a gold-bordered summary at the top ("Almost there. Please check:"), a list of links, one per field that needs a look, in page order; it takes the focus, and each link focuses its field (the time's, the first radio).
+- The other answers in the same box: "check-failed", "try again" (with "Or message us on WhatsApp."), "closed".
+- The thank-you takes the form's place in the same grid cell: the page's star, "Thank you, {first name}!" in gold, the body; "Preview: nothing was sent." on a dry run. The form stays under it, `inert` and hidden, so the slot keeps its height.
+
+**Without JavaScript** (the plain form):
+- The browser's own `required`, `minlength`/`maxlength` and the phone's `pattern` stand in for the form's checks, so an empty form never posts.
+- A post goes to the action (`$ACTION_*` fields from `useActionState`) and answers **200 `text/html`, `Cache-Control: no-cache, no-store, max-age=0, must-revalidate`**, still on `/contact`: the summary (with `autofocus`) over the fields with what the parent typed, or the thank-you, its heading focused (`autofocus`). The request is stored `verified: false` (D39).
+
+**With JavaScript** (`BookDemoForm.tsx`, the one island; `live/form-live.ts` and `live/thank-you-burst.ts`, two lazy chunks):
+- The island turns the browser's messages off (`noValidate`) once it runs.
+- **Nothing from Cloudflare until the parent touches the form:** the first focus or tap inside it brings `form-live` (the schema and Turnstile), which adds `api.js?render=explicit&onload=mmTurnstileReady` and renders the **Invisible** widget with action `book_demo`, `response-field: false` (the form puts the token in itself, so a reset form can never send a spent one) and `refresh-expired: auto`. The widget's box is 0px high.
+- A field is checked as the parent leaves it and again as they fix it, with the server's own schema.
+- On submit: the form's own check (the summary, focused, if anything needs a look), then the token, waited for up to 15 s; with none (the script blocked, Cloudflare slow or failing) the request goes without one and the server stores it unverified, as without JavaScript (D39). Then the action, **called directly** (the handler always calls `preventDefault`), so any failure (a dropped connection, a deploy that removed the action, a broken chunk, anything thrown before the request left) answers "try again" with every typed value still in place.
+- While it waits, the button reads "Checking…" then "Sending…", dimmed but **not disabled** (a disabled button drops the focus to the page), and a polite live region says the same; a second press, or Enter in a field, does nothing.
+- "sent": the thank-you's heading takes the focus, the live region says the body, and the star bursts (`thank-you-burst`, lazy; none for `prefers-reduced-motion`). A token is spent after each request (the widget is reset).
+- A failed chunk is tried again on the next focus; meanwhile a submission goes as it is and the server checks it.
+
+**The rest of "For 8c":**
+- *Privacy draft* (`src/content/legal.ts`): the form asks four things, the best time optional; what the consent record holds (the notice's and the box's versions, the time, whether the spam check ran); Supabase stores the request, Resend emails the academy the first name, age band and time (no phone); Turnstile's cookies. `PRIVACY_VERSION` "draft-2026-12-23.2", its hash in `consent.test.ts`.
+- *`check:secrets`* now fails when `/contact` in the scanned build has no form (`data-demo-slot="form"`): the scan proves nothing about the form's settings unless a page rendered with them.
+- *Playwright's `webServer`* sets `PLACEHOLDER_CONTENT=show` in its own `env`, so the action is open whatever the shell holds.
+- *Phase 10* gains the launch blocker "form-gate treats any non-Vercel deployment as local — revisit if D46 picks another host".
+- `tests/e2e/demo-form-setup.ts` (Playwright's `globalSetup`) clears `.next/demo-requests.local.jsonl` and `.next/demo-outbox.local.jsonl` before every run, so the 24 h duplicate rule and the hourly caps start empty; a unit test pins its names to `deps.ts`'s.
+
+**Budgets** (`tests/e2e/budgets.spec.ts`, 375px, returning visit, gzip):
+
+| Item | Budget | 8c |
+|---|---|---|
+| JS before `load`, `/contact` | The inner-page cap + the island: 203.2 + 3 = 206.2 KB | **205.7 KB** in 11 scripts (8b: 202.8 KB in 10) |
+| The island (`BookDemoForm`) | ≤ 3 KB | **2,927 B** |
+| `form-live` (the schema and Turnstile's loader) | ≤ 6 KB, after the first focus only | **1.6 KB**, after the first focus only |
+| The burst | ≤ 2 KB, on `sent` only | **1,020 B**, on `sent` only |
+| Turnstile's `api.js` | Never before `load`; only after a focus or tap in the form | No request to Cloudflare before the first focus (e2e) |
+| `/contact` document | ≤ 17 KB (D48) | **16.6 KB** (89.6 KB raw): over 15 KB, so D48's 17 KB stands |
+| Every other page | Unchanged | Home 262.6 KB (262.57 to the byte; 8b 262.56), the inner pages 202.8 KB, `/gallery` 203.8 KB: as in 8b |
+| CLS | 0 in the slot | Under 0.01 on the booking path at every width (e2e: landing, typing, errors on leaving a field, the thank-you); 0 in Lighthouse |
+| Long tasks at 4× CPU | None over 50 ms | None (the first focus, typing, submitting, the thank-you) |
+| Lighthouse mobile, `/contact` | ≥ 95 in all four categories | **100 in all four, every round** (below) |
+
+Lighthouse mobile (simulated throttling, Lighthouse 13.9.1, Chrome without a GPU, 3 rounds each, first and returning visit, behind the measurement proxy that serves the live site's `robots.txt`):
+- *Form open* (the e2e build, `PLACEHOLDER_CONTENT=show`): Performance, Accessibility, Best practices and SEO 100 in all six rounds; LCP 0.907–0.935 s, TBT 0–28 ms, CLS 0; no console error.
+- *Form closed* (the production build): 100 in all four, all six rounds; LCP 0.906–0.912 s, TBT 0–9 ms, CLS 0.
+- *LCP element:* the intro paragraph, on both.
+
+**The gate** (`PLACEHOLDER_CONTENT=show`, 4 workers):
+
+- `lint`, `typecheck`: clean.
+- `test:coverage`: 161 files, **2,523 tests**, all passing; 100% of statements, branches, functions and lines (one new test covers non-text values in every field of the plain schema).
+- `build:published` and its scan: "Production build is clean: 101 files, 8 pages"; the same four launch blockers; `/contact` static (○).
+- The published-mode specs against that build (`published-pages`, `seo`, `security-headers`, `home-sections`; `E2E_CONTENT=published`): **97 passed**, 125 skipped, none failed.
+- `build:e2e`, then `check:secrets`: none of the seven values in 149 served files, **with the form on `/contact`** (the scan now requires it).
+- `test:e2e --workers=4` (load average 0.7 before it; the suite itself took it to about 13): **1,378 passed, 281 skipped, 6 failed** (11.7 min). All six were the honeypot tests, at all three widths, with and without JavaScript, and all from the accessibility review's fix: the honeypot is now `inert`, so Playwright's forced `fill` could not type into it, and the typed text went elsewhere. The tests now set its value through the DOM, as a bot does (an inert field still posts its value). Rerun with `--last-failed --workers=4`: **6 passed**. So 1,384 passed in all.
+- `npm run check:launch` on the production build: fails, as it should, with the four blockers: no published contact channel, the booking form not shown, `/privacy` and `/terms` not published.
+
+**Tests:**
+- `tests/e2e/demo-form.spec.ts` (all three projects unless said; 320px and 200% text at phone width):
+  - *With JavaScript:* the fields, labels, the time group, the consent link, the honeypot out of reach, the WhatsApp pointer; Turnstile and the chunk only after the first focus, the widget's options and its 0px box; a booking (thank-you focused, live region, form inert and hidden, the slot's height unchanged, CLS under the limit, the stored row normalised with both versions and `verified: true`, one email with no phone digits, axe clean); checks on leaving and fixing a field; the empty-submit summary (focus, `role="group"` named by its first line, links, each field's `aria-invalid` and `aria-describedby`); the server's own errors with the chunk blocked (a forged time, a 61-letter name, every field's message, the values kept); a double click and a duplicate phone (one POST, one row, one email; the second request thanked); a refused token (`check-failed`); "Checking…", "Sending…" (focus kept on the button), a dropped connection answered "try again" with WhatsApp, then sent; the honeypot (thanked, nothing stored); keyboard alone, from the first Tab to the thank-you, through the summary's links, the select (typed), the radios (arrows) and the box (Space); axe on the empty form and with errors; no long task at 4× CPU slowdown (phone).
+  - *320px and 200% text:* empty, with errors and booked, nothing overflowing the panel or the page; a no-JS booking at 320px.
+  - *Without JavaScript:* the browser's checks stop an empty form (no POST); a post with errors (200, `text/html`, `no-store`, the summary focused, values kept), then fixed and sent (thank-you focused, form hidden, `verified: false`, one email); the honeypot.
+  - *Cloudflare's own widget,* opt-in (`E2E_LIVE_TURNSTILE=1`, per the plan): the real script and frame under the CSP, a booking, a verified row.
+- `tests/e2e/budgets.spec.ts`: the contact island (found by its content: every page prefetches it, since every page links to `/contact`), `form-live` after the first focus, the burst after a booking; `/contact`'s document under 17 KB.
+- `tests/e2e/security-headers.spec.ts` already walks `/contact` with the CSP guard; the form's specs add the widget loading (the stub serves it from Cloudflare's own origin, so the CSP allows or refuses it as it would the real one): **no violation**.
+- `tests/e2e/published-pages.spec.ts`: a production build has no form, no input and no request to Cloudflare on `/contact`; the closed slot keeps 7c's height. `inner-sections.spec.ts`: the slot with the form.
+- Unit (jsdom): `BookDemoForm.test.tsx` (22: drawing, checking, every outcome, focus, the live region, the busy button, a failure before sending, the chunk's retry, a `$` in a name), `form-live.test.ts` (17: the script once, the widget's options, tokens, the wait, expiry, errors, no timer left, no reset after removal), `thank-you-burst.test.ts`, `faq-contact-legal.test.tsx` (the slot's form state).
+- `demo-form-screens.spec.ts`: the screenshots below, with the header and floating buttons hidden.
+
+**Screenshots:** `screenshots/phase-8c/form-{empty,errors,sending,sent,nojs-errors}-{phone-375,tablet-1024,desktop-1440}.png`.
+
+**Deviations from the plan:**
+- *D47, the schema is plain TypeScript, not zod/mini.* Turbopack does not tree-shake zod/mini: the lazy chunk came to **16.9 KB gz** (54 KB raw) against `form-live`'s 6 KB budget, with named imports and with `optimizePackageImports` alike, and even perfectly shaken (rolldown) the schema alone was 6.7 KB gz. `src/lib/demo/schema.ts` now checks each field by hand, with the same rules, codes, order of checks and stored forms. Proof: a differential fuzz of **200,000 inputs** against the zod version (every error code reached, 2% of the inputs not text at all) found **no difference** in the answer or the stored values; the unit tests are unchanged and pass, plus one for non-text values in every field. D47's intent stands: one schema, one file, the same on both sides. The server's settings (`parse-demo-env.ts`) keep full zod.
+- *The thank-you's star comes from the page:* `DemoSlot` (a server component) passes `<Star>` to the island as a prop, and the burst copies its outline. Importing `Star` into the island, or even a module holding its path, split the layout's shared chunk and cost every page (home went 0.05 KB over its 262.6 KB cap).
+- *The action is a prop too,* from `page.tsx` through `DemoSlot`: imported by the island it brings Next's action client in, and the bundler splits another chunk every page loads.
+- *The island's CSS is structural* (`.demo-field > p`, `[data-error]`, `[data-busy]`), in `DEMO_FORM_CSS` with the slot's other rules, not class names in the script.
+- *Focus after a failed submit goes to the summary,* not the first wrong field: it says what happened, then links to each field.
+- *The submit button is never `disabled`* while it works (it keeps the focus; a ref ignores a second press), from the accessibility review.
+- *The closed slot keeps 7c's floor (30rem, 26rem from 48rem);* the open one has 74rem on phones and 50rem from 48rem, so the form, the thank-you and the summary fit without the slot growing.
+- *A token that never comes:* after 15 s the request goes without one (unverified), rather than refusing a parent; the server takes a tokenless request anyway (D39).
+- *The email's "not spam-checked" line* now says why in general ("Turnstile could not check it (JavaScript off, or the check blocked or too slow)"): since 8c a request with JavaScript can also arrive without a token.
+- *The components live in `src/components/pages/contact/`* (with 7c's slot), the lazy chunks in its `live/`.
+- *The live Turnstile test is opt-in* (`E2E_LIVE_TURNSTILE=1`), as the plan allows: every gate run would otherwise depend on Cloudflare.
+
+**Found along the way:**
+- *Motion's projection chunk (about 13 KB) sometimes lands before `load`* on any page with layout animations, and the JS budget then reads high (seen once each on `/gallery` and home, on 8b's build too). Not 8c's; the budgets measure the common case and the cap held in every gate run. For Phase 9's bundle pass.
+- *A layout shift, in one case:* when a server failure ("try again", "check-failed") arrives more than 500 ms after the click, the summary opens above the fields and moves them down; CLS counts it, since the click was over half a second earlier. The answer has to be seen where focus goes, so it stays; the measured booking path has no shift.
+- *A two-line error at 320px or 200% text* can move the button down by a line when the parent leaves a wrong field by pressing the button; the click then lands on the error's line and the parent presses again. Only for a field that is wrong anyway; one reserved line is the right trade at every other width.
+
+**The reviews** (security, React, accessibility; no CRITICAL or HIGH in any):
+- *Security:* the plain schema matches the zod version field by field (non-text values, normalisation, order); no XSS path (every value is React text or attribute; links built from constants); the Turnstile script and frame are fixed URLs allowed by the CSP; no value of the form reaches `reportError` or a log line; the e2e clean-up deletes only its two constant paths. Fixed: a `$` in a first name was read as a replacement pattern in the heading ("Ra$'" spliced text in: now a function), the email's unverified line, and the clean-up's file names tied to `deps.ts`'s by a test.
+- *React:* hooks, focus, hydration and the double-submit guard hold. Fixed: anything thrown before the request left now answers "try again" (it did nothing); a failed chunk is retried on the next focus (it was cached as failed for the page's life); the burst's own failure is reported; Turnstile is not reset or removed when it rendered no widget or was taken away; the token's 15 s timer is cleared when the token comes.
+- *Accessibility:* fixed: the summary has `role="group"` (a named `div` with no role is ignored by many screen readers); the thank-you is said once (heading by focus, body by the live region; it was said twice); the busy button keeps the focus and "Checking…"/"Sending…" are announced; the honeypot is `inert` (not `aria-hidden` around a focusable input); checkboxes and radios are 24px (2.5.8). Accepted: an error shown on leaving a field is read when the parent returns to it, and the summary does not shrink as fields are fixed (the next submit refreshes it).
+
+**Left for later:**
+- **On the first Vercel preview with the form** (SETUP.md §7, steps 1–2, now spelt out): set the Preview values first; then the dry run with JavaScript, and the no-JS post (200 `text/html`, `no-store`, still on `/contact`, the dry-run line). This is the one thing a laptop cannot prove: how Vercel routes a no-JS POST to a prerendered page.
+- The Supabase store and the email, first run for real on a Production-like preview after the setup (SETUP.md §7.3), then in Phase 10.
+- Phase 9: Lighthouse on `/contact` with the form, a screen-reader pass (VoiceOver and TalkBack) over the form, and the projection chunk's race.
+
 ## Phase 9: Mobile, accessibility and performance (Medium)
 
 **Tools:** `@axe-core/playwright`, `@lhci/cli`.
@@ -2802,6 +2906,8 @@ A local build never calls Supabase or Resend, whatever is set.
 **Also:** the inline head script under a CSP (from the Phase 3 review) moved to Phase 8a, D41: the documented policy without nonces, since a nonce needs dynamic rendering and the static shells (`cacheComponents`) rule that out. A pinned `sha256` for the head script only if experimental SRI is adopted, because a hash switches `'unsafe-inline'` off.
 
 **Also (from 7c): the deploy build must run the stand-in scan and the launch check.** The project's `build` script is a plain `next build`, so a deploy that runs it runs neither. Set the production build command to `npm run build:published && npm run check:launch` (or make `build` do it), and treat `check:launch` as the go-live gate: it fails while `/contact` lists no published WhatsApp number, phone number or email, while `/privacy` or `/terms` is unpublished (production answers 404 for them), and while a published legal page still carries its "Draft, under review" note. Also confirm `robots.txt` on the live host, the lawyer's review of the privacy draft (India's DPDP Act, 2023: verifiable parental consent for a child's details), and that Phase 8a's security headers and CSP are live (clickjacking, the form's origin).
+
+**Also (from 8c), a launch blocker: form-gate treats any non-Vercel deployment as local — revisit if D46 picks another host.** `deploymentOf` (`src/lib/env/parse-demo-env.ts`) reads `VERCEL_ENV`, and anything but `production` or `preview` is `local`: the file store, Cloudflare's test keys accepted, and none of production's checks on the form's variables. On Vercel that is right; on another host a production build would take the form as local. Before going live anywhere else, give the gate that host's own production signal.
 
 **Also:** make the Login e2e test work against a preview URL. It currently compares the link with the local env value, so when `E2E_BASE_URL` is set it should read a separate `E2E_EXPECTED_PORTAL_URL` instead (from the Phase 1 review). The production env check is already done in Phase 1.
 

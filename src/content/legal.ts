@@ -5,8 +5,9 @@
  * a `draft`, which keeps the "Draft, under review: not legal advice" note on it; remove the flag only
  * when a lawyer has approved the words.
  *
- * What the drafts say is what Phase 8's booking form will collect and do, so check them against the
- * finished form: a parent's name, a phone number and the child's age, asked on the contact page. Every
+ * What the drafts say is what the booking form (Phase 8) collects and does, so keep them in step with it:
+ * a parent's name, a mobile number, the child's age range and, if they like, the best time to call, asked
+ * on the contact page, with a record of the parent's consent. Every
  * line that needs a fact the academy has not given us, or a lawyer's view, starts "PLACEHOLDER", so the
  * launch scan fails while one is left. The words "FOR REVIEW" mark what a lawyer must look at first.
  *
@@ -41,7 +42,7 @@ export const LEGAL_DRAFT_NOTE = {
  * docs/PLAN.md, Phase 8). Change any word of PRIVACY below, and this must change too: a unit test pins
  * each version to a hash of the words (src/lib/demo/consent.test.ts).
  */
-export const PRIVACY_VERSION = "draft-2026-12-23";
+export const PRIVACY_VERSION = "draft-2026-12-23.2";
 
 export const PRIVACY: LegalDocument = {
   published: false,
@@ -60,7 +61,8 @@ export const PRIVACY: LegalDocument = {
       id: "collect",
       heading: "What we ask for",
       paragraphs: [
-        "When you book a free demo class on our Contact page, the form asks for three things: your name, your phone number and your child's age. You are the child's parent or guardian.",
+        "When you book a free demo class on our Contact page, the form asks for four things: your name, your mobile number, your child's age range and, if you like, the best time to call you. You are the child's parent or guardian.",
+        "When you send the form, we also keep a record that you ticked the box agreeing to this notice, when you did, which version of this page it was, and whether the spam check ran.",
         "Writing to us by WhatsApp, phone or email shares what you send us, such as your number or address. We use it only to reply.",
       ],
       placeholder: true,
@@ -69,7 +71,7 @@ export const PRIVACY: LegalDocument = {
       id: "why",
       heading: "Why we ask",
       paragraphs: [
-        "We use your name and phone number to contact you about the demo class you asked for. We use your child's age to tell you which level could suit them.",
+        "We use your name and mobile number to contact you about the demo class you asked for, at the time you chose if you gave one. We use your child's age to tell you which level could suit them.",
         "We do not use your details for anything else.",
       ],
       placeholder: true,
@@ -79,7 +81,8 @@ export const PRIVACY: LegalDocument = {
       heading: "Who sees it",
       paragraphs: [
         "Your details are seen by the academy: Latha, and anyone who helps her run it. We do not sell them, and we do not use them for advertising.",
-        "PLACEHOLDER. The service that stores the booking details for us, and the country it keeps them in.",
+        "Two services help us. Supabase stores the booking details for us. Resend sends the academy an email when a request arrives, with your first name, your child's age range and the best time to call, but not your number.",
+        "PLACEHOLDER. The country Supabase keeps the booking details in.",
       ],
       placeholder: true,
     },
@@ -93,7 +96,7 @@ export const PRIVACY: LegalDocument = {
       id: "children",
       heading: "Your child's details",
       paragraphs: [
-        "We ask for a child's age only, and only from a parent or guardian.",
+        "We ask for a child's age range only, and only from a parent or guardian.",
         "PLACEHOLDER. FOR REVIEW: India's Digital Personal Data Protection Act, 2023 asks for verifiable parental consent before a child's personal data is processed. A lawyer must say how the form checks and records that consent, and whether a child's age alone is covered.",
       ],
       placeholder: true,
@@ -110,7 +113,10 @@ export const PRIVACY: LegalDocument = {
     {
       id: "cookies",
       heading: "Cookies and analytics",
-      paragraphs: ["PLACEHOLDER. Whether the site uses cookies, the form's spam check or visitor analytics, and what each one collects. To write once the form and the analytics are in place."],
+      paragraphs: [
+        "The booking form's spam check is Cloudflare Turnstile. It starts when you first tap or type in the form, and Cloudflare sees your browser's details and your internet address to tell a person from a program. We do not store your internet address with your request.",
+        "PLACEHOLDER. Whether the site uses cookies or visitor analytics, and what each one collects. FOR REVIEW: what Cloudflare's check keeps, from Cloudflare's own privacy terms.",
+      ],
       placeholder: true,
     },
     {

@@ -422,38 +422,41 @@ test.describe("the FAQ", () => {
 test.describe("the contact page", () => {
   test.skip(PUBLISHED_ONLY, "Against the gate's build (placeholders shown)");
 
-  test("holds the way to book in its slot: a WhatsApp message with the words the plan gives it", async ({ page }) => {
+  test("holds the booking form in its slot (8c), with the WhatsApp message under the phone for families outside India", async ({ page }) => {
     await page.goto("/contact");
     await waitForReady(page);
     const slot = page.locator("#book-demo");
-    const link = slot.getByRole("link", { name: /Message us on WhatsApp to book a free demo/ });
+    const link = slot.locator("#demo-phone-message").getByRole("link", { name: /Message us on WhatsApp/ });
 
     await expect(slot).toHaveAttribute("data-cta-zone", "");
-    await expect(slot).toHaveAttribute("data-demo-slot", "whatsapp");
+    await expect(slot).toHaveAttribute("data-demo-slot", "form");
+    await expect(slot.locator("form")).toHaveCount(1);
     await expect(link).toHaveAttribute("target", "_blank");
     expect(decodeURIComponent((await link.getAttribute("href")) ?? "")).toMatch(/^https:\/\/wa\.me\/\d+\?text=Hi! I'd like to book a free demo class for my child\.$/);
     await expect(slot.locator(".marker")).toHaveText("free demo");
   });
 
-  test("reserves the slot at a fixed height, so the form of Phase 8 takes the room the link has", async ({ page, isMobile }) => {
+  test("reserves the empty form's height for the slot, so nothing below it moves as the page settles", async ({ page, isMobile }) => {
     await page.goto("/contact");
     await waitForReady(page);
     const root = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
     const box = (await page.locator("#book-demo .demo-slot").boundingBox())!;
+    // The open slot's floor (contact-css.ts): the empty form, measured at 375px and from 768px (8c).
+    const floor = (isMobile ? 74 : 50) * root;
 
-    expect(box.height).toBeGreaterThanOrEqual((isMobile ? 30 : 26) * root - 1);
-    // Without the link or the fallback line the panel keeps that height: it is the panel's own, not its content's.
+    expect(box.height).toBeGreaterThanOrEqual(floor - 1);
+    // The panel's own height, not its content's: it holds before the form's fonts or scripts arrive.
     const reserved = await page.locator("#book-demo .demo-slot").evaluate((panel) => getComputedStyle(panel).minHeight);
-    expect(parseFloat(reserved)).toBeCloseTo((isMobile ? 30 : 26) * root, 0);
+    expect(parseFloat(reserved)).toBeCloseTo(floor, 0);
   });
 
-  test("keeps its button's long words inside the panel at 320px and at twice the text size", async ({ page, isMobile }) => {
+  test("keeps the form's button inside the panel at 320px and at twice the text size", async ({ page, isMobile }) => {
     test.skip(!isMobile, "Checked on the phone project");
     await page.goto("/contact");
     await waitForReady(page);
     const inside = async () => {
       const panel = (await page.locator("#book-demo .demo-slot").boundingBox())!;
-      const button = (await page.locator("#book-demo a").boundingBox())!;
+      const button = (await page.locator("#book-demo button[type='submit']").boundingBox())!;
       return button.x >= panel.x - 0.5 && button.x + button.width <= panel.x + panel.width + 0.5;
     };
 

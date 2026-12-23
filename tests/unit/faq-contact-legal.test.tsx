@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContactChannels } from "@/components/pages/contact/ContactChannels";
-import { CHANNELS_CSS, DEMO_SLOT_CSS } from "@/components/pages/contact/contact-css";
+import { CHANNELS_CSS, DEMO_FORM_CSS, DEMO_SLOT_CSS } from "@/components/pages/contact/contact-css";
 import { DemoSlot } from "@/components/pages/contact/DemoSlot";
 import { StudentLogin } from "@/components/pages/contact/StudentLogin";
 import { FAQ_CSS } from "@/components/pages/faq/faq-css";
@@ -159,6 +159,25 @@ describe("DemoSlot", () => {
     expect(alone?.textContent).toContain(CONTACT_DEMO_SLOT.fallback);
     expect(withOthers?.querySelector("a")).toBeNull();
     expect(withOthers?.textContent).toContain(CONTACT_DEMO_SLOT.fallbackWithChannels);
+  });
+
+  it("holds the booking form while its gate is open (8c): the form's styles with it, WhatsApp kept for the phone's hint", () => {
+    const form = { action: async () => ({ status: "idle" }) as const, siteKey: "site-key" };
+    const slot = render(<DemoSlot whatsappUrl={url} otherChannels placeholder={false} form={form} />).querySelector("section");
+
+    expect(slot?.getAttribute("data-demo-slot")).toBe("form");
+    expect(slot?.querySelector("form")).not.toBeNull();
+    expect(slot?.querySelector("style")?.textContent).toContain(DEMO_FORM_CSS);
+    expect(slot?.querySelector("#demo-phone-message a")?.getAttribute("href")).toBe(url);
+    expect(slot?.querySelector('a[href="/privacy"]')).not.toBeNull();
+    // The slot's own WhatsApp line gives way to the form.
+    expect(slot?.textContent).not.toContain(CONTACT_DEMO_SLOT.whatsAppLabel);
+  });
+
+  it("keeps the closed slot's styles free of the form's", () => {
+    const slot = render(<DemoSlot whatsappUrl={url} otherChannels placeholder={false} />).querySelector("section");
+
+    expect(slot?.querySelector("style")?.textContent).not.toContain(".demo-stack");
   });
 
   it("says so beside its eyebrow when the link is a stand-in, and never otherwise", () => {

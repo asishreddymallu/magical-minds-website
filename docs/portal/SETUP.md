@@ -156,10 +156,19 @@ If your plan doesn't offer rate limiting, skip this and note it for Phase 10 (D4
 
 ## 7. Check it works
 
-These need the form on the page, which arrives in Phase 8c. Do them on a preview first, then once on Production at launch.
+These need the form on the page (Phase 8c). Do them on a preview first, then once on Production at launch.
 
-1. **A preview, with JavaScript (the dry run).** Open the preview's `/contact#book-demo`, fill in the form with test details, and send it. Expect "Thank you, …!" and "Preview: nothing was sent". Nothing appears in Supabase, and no email arrives.
-2. **A preview, without JavaScript.** This proves the form works on Vercel for a parent whose browser doesn't run scripts (proved locally in 8b; Vercel's handling of it is the one thing a laptop can't show). In Chrome, open DevTools → press `Ctrl+Shift+P` (`Cmd+Shift+P` on a Mac) → type **Disable JavaScript** → Enter → reload `/contact` → fill in and send. Expect the same thank-you, still on `/contact`. Then turn JavaScript back on the same way (**Enable JavaScript**).
+Before the first preview with the form, set the two **Preview** values in step 5 (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, Cloudflare's test pair) and `PLACEHOLDER_CONTENT` = `show` for Preview, leave the other six unset for Preview, then push. Without them the preview shows 7c's closed slot instead of the form.
+
+1. **A preview, with JavaScript (the dry run).** Open the preview's `/contact#book-demo` with DevTools open (Console and Network tabs).
+   - Before you click into the form, the Network tab shows nothing from `challenges.cloudflare.com`; the first click or Tab into it loads `api.js` from there.
+   - Fill in the form with test details and send it. Expect "Thank you, …!" and "Preview: nothing was sent". Nothing appears in Supabase, and no email arrives.
+   - The Console shows no "Content Security Policy" error, before or after sending.
+2. **A preview, without JavaScript.** This proves the form works on Vercel for a parent whose browser doesn't run scripts (proved locally in 8b and 8c; Vercel's handling of it is the one thing a laptop can't show). In Chrome, open DevTools → press `Ctrl+Shift+P` (`Cmd+Shift+P` on a Mac) → type **Disable JavaScript** → Enter → reload `/contact` → fill in and send.
+   - Expect the same thank-you, with "Preview: nothing was sent", still on `/contact` (the address bar shows `/contact`, not an error page and not `/_next/…`).
+   - In the Network tab, click the `contact` request whose method is `POST`: its status is `200`, its `Content-Type` is `text/html`, and its `Cache-Control` holds `no-store`. That last one matters: a parent's answer must never be cached by Vercel or the browser. Then open `/contact` again from the address bar (not Reload, which offers to send the form again): it shows the empty form, not the thank-you.
+   - Also send it once with a wrong phone (`12345`): the page comes back with the box at the top saying what to fix, your typed values still in place.
+   - Then turn JavaScript back on the same way (**Enable JavaScript**).
 3. **The real path, before launch (optional but recommended).** A preview uses Cloudflare's test keys, which pass everyone, so a preview wired to the real database would take a request from anyone who has its address. Do this only while the project's **Deployment Protection** is on (Settings → Deployment Protection → Vercel Authentication, the default: only people signed in to your Vercel team can open a preview), and keep it short:
    - On Vercel, add the six Production-only values also for **Preview**, scoped to one branch (Vercel lets you pick a branch for Preview values), push that branch, and send the form on its preview with your own number:
      - one row appears in `demo_requests` (with `verified` true; false if you sent it without JavaScript);

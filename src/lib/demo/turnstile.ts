@@ -13,8 +13,8 @@ import { isTimeout } from "./fetch-errors";
 
 export const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/** The widget's action (D44), checked on the server. */
-export const TURNSTILE_ACTION = "book_demo";
+/** The widget's action (D44), checked on the server; the browser's widget names it too (fields.ts). */
+export { TURNSTILE_ACTION } from "./fields";
 
 /** The longest token Cloudflare issues. */
 export const TOKEN_MAX = 2048;

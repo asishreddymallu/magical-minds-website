@@ -182,7 +182,7 @@ test.describe("production, before the academy's content arrives", () => {
     contact: {
       path: "/contact",
       headings: ["Book a free demo", "Already a student?"],
-      absent: ["#channels", "[data-channel]", '[data-demo-slot="whatsapp"]', "[data-placeholder-badge]"],
+      absent: ["#channels", "[data-channel]", '[data-demo-slot="whatsapp"]', '[data-demo-slot="form"]', "form", "[data-placeholder-badge]"],
     },
   } as const;
 
@@ -208,19 +208,26 @@ test.describe("production, before the academy's content arrives", () => {
     await expect(page.getByRole("navigation", { name: "Jump to a level" }).getByRole("link")).toHaveCount(8);
   });
 
-  test("/contact is honest with no channel to offer: booking is not open yet, no way to message, and a way in for students", async ({ page, isMobile }) => {
-    await page.goto("/contact");
+  test("/contact is honest with no channel to offer: booking is not open yet, no form, no way to message, and a way in for students", async ({ page, isMobile }) => {
+    const cloudflare: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().startsWith("https://challenges.cloudflare.com/")) cloudflare.push(request.url());
+    });
+    await page.goto("/contact", { waitUntil: "networkidle" });
     await waitForReady(page);
     const slot = page.locator("#book-demo");
 
+    // The form is closed (8c): no settings in this build, and /privacy not published.
     await expect(slot).toHaveAttribute("data-demo-slot", "fallback");
     await expect(slot).toContainText(CONTACT_DEMO_SLOT.fallback);
     await expect(slot.getByRole("link")).toHaveCount(0);
+    await expect(page.locator("form, input, select")).toHaveCount(0);
+    expect(cloudflare, "Turnstile on a page with no form").toEqual([]);
     await expect(page.locator(DIRECT_CHANNELS)).toHaveCount(0);
     await expect(page.locator("#students").getByRole("link", { name: "Login" })).toBeVisible();
     // The footer's own demo strip would point at this page's slot: it steps aside here.
     await expect(page.locator("[data-footer-cta]")).toBeHidden();
-    // The slot is as tall as in the gate's build: nothing moves when its content does.
+    // The closed slot keeps the height 7c reserved for it (the open form's is its own, contact-css.ts).
     const root = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
     expect((await page.locator(".demo-slot").boundingBox())!.height).toBeGreaterThanOrEqual((isMobile ? 30 : 26) * root - 1);
     expect(await seriousAxeFindings(page)).toEqual([]);

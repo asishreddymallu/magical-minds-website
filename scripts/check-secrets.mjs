@@ -3,7 +3,8 @@
  * (`npm run build:e2e`) is made with tests/e2e/demo-form.env, whose server-only values are stand-ins
  * ("sentinel-e2e…") and Cloudflare's test secret. This fails if any of them is in a file the site sends: the
  * client files under .next/static, and each prerendered page, its RSC payload and its segments. The Turnstile
- * site key is left out: it is meant for the page. The gate runs it right after `build:e2e`.
+ * site key is left out: it is meant for the page. The gate runs it right after `build:e2e`, where /contact
+ * renders the booking form with those values (8c): a build without the form fails, as it proves too little.
  *
  * Usage: node scripts/check-secrets.mjs [project folder]   (the folder holding .next; default: here)
  *
@@ -54,13 +55,16 @@ function secrets() {
   });
 }
 
-/** The files the site sends, after checking that this is a finished build with something to read. */
+/** The files the site sends, after checking that this is a finished build with something to read, and the form in it. */
 function servedFiles() {
   if (!existsSync(join(NEXT, "BUILD_ID"))) throw new Error(`No build in ${NEXT}. Run \`npm run build:e2e\` first.`);
   const clientFiles = filesUnder(join(NEXT, "static"));
   const pages = filesUnder(APP_DIR, (file) => SERVED.test(file));
   if (clientFiles.length === 0 || !existsSync(join(APP_DIR, "contact.html"))) {
     throw new Error(`${relative(ROOT, NEXT)} has no client files or no /contact page: this check would prove nothing.`);
+  }
+  if (!readFileSync(join(APP_DIR, "contact.html"), "utf8").includes(FORM_SLOT)) {
+    throw new Error("/contact does not show the booking form in this build, so no page rendered with these values: build it with `npm run build:e2e`.");
   }
   return [...clientFiles, ...pages];
 }
@@ -74,9 +78,6 @@ function main() {
   });
   if (leaks.length > 0) throw new Error(`A server-only value reaches the browser (docs/PLAN.md, Phase 8):\n  ${leaks.join("\n  ")}`);
   console.log(`No secret in what the site serves: ${files.length} files hold none of ${found.map(({ name }) => name).join(", ")}.`);
-  if (!readFileSync(join(APP_DIR, "contact.html"), "utf8").includes(FORM_SLOT)) {
-    console.log("Note: /contact does not show the booking form in this build, so no page has rendered with these values yet.");
-  }
 }
 
 try {

@@ -15,6 +15,8 @@ const sha256 = (text: string): string => createHash("sha256").update(text, "utf8
  */
 const PRIVACY_HASHES: Readonly<Record<string, string>> = {
   "draft-2026-12-23": "bf2375104544243bd1e03cf69f9d7811a452b4c3550c44d078daf59305d7bafe",
+  // 8c: the form asks four things (the optional best time too); the consent record, Supabase, Resend and Turnstile are named.
+  "draft-2026-12-23.2": "e7cb83a1f4e3937f05d23d38d1e3243fcc30c04b19fb10f8683fbcbd137fb2bc",
 };
 
 const CONSENT_HASHES: Readonly<Record<string, string>> = {

@@ -1,4 +1,4 @@
-import type { DemoFormErrors } from "./schema";
+import type { DemoFormErrors } from "./fields";
 
 /**
  * What the booking form's action answers (docs/PLAN.md, Phase 8, "The Server Action", step 9): `useActionState`'s
@@ -21,6 +21,9 @@ export type DemoFormState =
   | { status: "try-again"; values: DemoFormValues }
   | { status: "closed" }
   | { status: "sent"; firstName: string; dryRun: boolean };
+
+/** The booking form's Server Action (src/app/(pages)/contact/actions.ts), as `useActionState` calls it. */
+export type DemoAction = (previous: DemoFormState, formData: FormData) => Promise<DemoFormState>;
 
 export const INITIAL_DEMO_FORM_STATE: DemoFormState = { status: "idle" };
 

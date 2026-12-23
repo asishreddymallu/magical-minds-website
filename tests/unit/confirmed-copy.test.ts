@@ -8,7 +8,7 @@ import { CONTACT_CHANNELS_SECTION, CONTACT_DEMO_SLOT, CONTACT_STUDENTS_SECTION }
 import { FAQ_GROUPS, FAQ_STILL_WONDERING } from "@/content/faq";
 import { GALLERY_PAGE_SECTION } from "@/content/gallery";
 import { LIGHTBOX } from "@/content/lightbox";
-import { AGE_BANDS, BEST_TIMES, CONSENT_BOX, DEMO_FORM_ERRORS, DEMO_FORM_FIELDS, DEMO_FORM_OUTCOMES } from "@/content/demo-form";
+import { AGE_BANDS, BEST_TIMES, CONSENT_BOX, DEMO_FORM_ERRORS, DEMO_FORM_FIELDS, DEMO_FORM_OUTCOMES, DEMO_FORM_SUMMARY, DEMO_FORM_WHATSAPP } from "@/content/demo-form";
 import { NAME_LIMITS } from "@/lib/demo/schema";
 import { UNCONFIRMED } from "./helpers/unconfirmed";
 
@@ -49,7 +49,7 @@ const wordsOf = (value: unknown): string[] =>
  * rule: the age bands (D36, provisional) and the limits a mobile number and a name must keep are the form's
  * own rules, and "Best time to reach you" (the plan's label) asks for the parent's time, not a superlative.
  */
-const FORM_WORDS = [...wordsOf({ DEMO_FORM_FIELDS, DEMO_FORM_ERRORS, DEMO_FORM_OUTCOMES, CONSENT_BOX }), ...wordsOf([AGE_BANDS, BEST_TIMES].flat().map(({ label }) => label))];
+const FORM_WORDS = [...wordsOf({ DEMO_FORM_FIELDS, DEMO_FORM_ERRORS, DEMO_FORM_OUTCOMES, DEMO_FORM_SUMMARY, DEMO_FORM_WHATSAPP, CONSENT_BOX }), ...wordsOf([AGE_BANDS, BEST_TIMES].flat().map(({ label }) => label))];
 const FORM_EXCEPTIONS: ReadonlyArray<readonly [words: string, rule: string]> = [
   ...AGE_BANDS.map(({ label }) => [label, "a number"] as const),
   [DEMO_FORM_FIELDS.phone.hint, "a number"],

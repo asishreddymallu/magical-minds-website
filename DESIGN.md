@@ -237,6 +237,16 @@ Ivory or white, `rounded-2xl`, coloured soft shadow, a gold star accent in one c
 Large inputs (52px), labels always visible (no placeholder-only labels), inline validation,
 Cloudflare Turnstile, and a friendly success state with a star burst.
 
+As built on `/contact` (Phase 8c), inside the navy booking slot: ivory inputs with navy text and white labels;
+under each field one reserved line for its hint, or its error in gold, bold, in the same place (a red border
+marks the field), so a short message never moves what is below it. An empty field says nothing until the form is
+sent. While it sends, the button reads "Checking…" then "Sending…", dimmed but not disabled (so it keeps the
+focus; a second press does nothing), and a polite live region says the same. A failed send opens a
+gold-bordered summary at the top, which takes focus and links to each field; the thank-you ("Thank you,
+{first name}!", gold) takes the form's place in the same room, its heading focused and the rest said in the
+live region, and bursts the star unless the visitor asks for less motion. Turnstile is the Invisible widget
+(no box). A parent outside India is pointed to WhatsApp in the phone's hint. Two columns from 768px.
+
 ---
 
 ## 9. Pages
@@ -249,7 +259,7 @@ Cloudflare Turnstile, and a friendly success state with a star burst.
 | `/competitions` | Institute-wide competitions, Sr/Jr categories, past winners |
 | `/gallery` | Achievements, trophies, class moments: the intro, then the photos in justified rows (each photo keeps its own shape, every row one height, nothing cropped, no bento), then the demo call. A photo opens in a viewer (a native `<dialog>`: Previous and Next round the ends, the arrow keys, a swipe on a phone, "3 of 12", Escape and focus back to the photo; no slide under reduced motion). The viewer changes no URL and there are no filters (docs/PLAN.md, Phase 7, D28); without JS each photo links to its large picture |
 | `/faq` | Parent questions in five groups (classes, levels, competitions, joining, online set-up), each question a native `<details>` with an id for deep links. Every answer is published on its own, only once the academy has signed off its wording (docs/PLAN.md, Phase 7, D31); the fees answer stays unpublished (D33) |
-| `/contact` | The booking slot (`#book-demo`: every "Book a free demo" link on the site lands here), then the channels (WhatsApp, phone, email, social links, reply hours) and a way in for students. No map: the classes are online. Until Phase 8's form, the slot holds a WhatsApp message to book, only when the academy has published a number; the slot keeps its height when the form arrives |
+| `/contact` | The booking slot (`#book-demo`: every "Book a free demo" link on the site lands here), then the channels (WhatsApp, phone, email, social links, reply hours) and a way in for students. No map: the classes are online. The slot holds the booking form (Phase 8c) once `/privacy` is published and the form is set up; until then, a WhatsApp message to book, only when the academy has published a number, or an honest line |
 | `/privacy`, `/terms` | Plain-language drafts for parents, marked "Draft, under review", needed before the demo form collects anyone's details. Production answers 404 until they are approved (docs/PLAN.md, Phase 7, D32) |
 
 Stats, testimonials and gallery photos are only shown once the academy has supplied real ones, with written permission (docs/PLAN.md, Phase 6): until then production leaves those sections out. There is never an invented testimonial or number on the live site.

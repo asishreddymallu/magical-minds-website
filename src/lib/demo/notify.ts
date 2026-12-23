@@ -2,8 +2,9 @@
  * The email that tells the academy a request came in (docs/PLAN.md, Phase 8, D38), sent after the response
  * and only once the request is stored: never instead of storing it. It greets by first name and gives the
  * child's age band and the best time, with a link to the portal's "Demo requests" page, **but no phone
- * number**: the details live in one place, which has a retention job and a delete button. A request made
- * without JavaScript is marked "not spam-checked" (D39). Its subject names no one.
+ * number**: the details live in one place, which has a retention job and a delete button. A request that
+ * came without Turnstile's token (no JavaScript, or the check blocked or too slow) is marked "not
+ * spam-checked" (D39). Its subject names no one.
  */
 import "server-only";
 import { appendFile, mkdir } from "node:fs/promises";
@@ -55,7 +56,7 @@ export const NOTICE_WORDS = {
   age: "Child's age",
   time: "Best time",
   noTime: "Not given",
-  unverified: "Not spam-checked: it was sent without JavaScript, so Turnstile could not check it.",
+  unverified: "Not spam-checked: Turnstile could not check it (JavaScript off, or the check blocked or too slow).",
   withLink: "The phone number and the rest are in the portal:",
   withoutLink: "The phone number and the rest are on the portal's Demo requests page.",
 } as const;

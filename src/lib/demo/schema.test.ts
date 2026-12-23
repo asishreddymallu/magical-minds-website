@@ -120,6 +120,17 @@ describe("parseDemoForm", () => {
   it("calls a value that is not text at all missing", () => {
     expect(errorsOf({ name: 42 as unknown as string })).toEqual({ name: "missing" });
   });
+
+  it("refuses a value that is not text in every field, as the zod schema it replaced did", () => {
+    const notText = [42, null, undefined, ["7-8"], { value: "yes" }, true];
+    for (const value of notText) {
+      const all = { name: value, phone: value, age: value, time: value, consent: value } as unknown as DemoFormInput;
+      expect(parseDemoForm(all)).toEqual({
+        ok: false,
+        errors: { name: "missing", phone: "missing", age: "missing", time: "not-a-choice", consent: "missing" },
+      });
+    }
+  });
 });
 
 describe("the schema's helpers", () => {

@@ -46,10 +46,17 @@ describe.each([
 describe("the privacy draft covers what the demo form will collect (Phase 8)", () => {
   const sections = Object.fromEntries(PRIVACY.sections.map((section) => [section.id, section.paragraphs.join(" ")]));
 
-  it("says what it asks for: a parent's name, a phone number and the child's age", () => {
+  it("says what it asks for, as the form does (8c): a parent's name, a mobile number, the child's age range and the optional best time", () => {
+    expect(sections.collect).toMatch(/four things/);
     expect(sections.collect).toMatch(/your name/);
-    expect(sections.collect).toMatch(/phone number/);
-    expect(sections.collect).toMatch(/child's age/);
+    expect(sections.collect).toMatch(/mobile number/);
+    expect(sections.collect).toMatch(/child's age range/);
+    expect(sections.collect).toMatch(/if you like, the best time/);
+  });
+
+  it("says the consent itself is recorded: that the box was ticked, when, and against which version", () => {
+    expect(sections.collect).toMatch(/record that you ticked the box/);
+    expect(sections.collect).toMatch(/which version of this page/);
   });
 
   it("says why, who sees it, how long it is kept and how to have it deleted", () => {

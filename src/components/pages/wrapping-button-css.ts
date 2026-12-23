@@ -7,6 +7,6 @@
  */
 export const WRAPPING_BUTTON_CSS = `
 @layer utilities {
-  a.button-wraps { max-width: 100%; padding-block: 0.875rem; padding-inline: 1.25rem; overflow-wrap: anywhere; white-space: normal; text-align: center; line-height: 1.25; }
+  :is(a, button).button-wraps { max-width: 100%; padding-block: 0.875rem; padding-inline: 1.25rem; overflow-wrap: anywhere; white-space: normal; text-align: center; line-height: 1.25; }
 }
 `;
